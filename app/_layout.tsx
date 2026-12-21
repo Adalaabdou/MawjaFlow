@@ -76,6 +76,8 @@ export default function RootLayout() {
             <Stack.Screen name="product/[id]" options={{ title: t('products.title') }} />
             <Stack.Screen name="import" options={{ title: t('import.title') }} />
             <Stack.Screen name="nfc-check" options={{ title: t('nfc.title') }} />
+            <Stack.Screen name="tag/index" options={{ title: t('tag.title') }} />
+            <Stack.Screen name="tag/inspect" options={{ title: t('tag.inspectTitle') }} />
           </Stack>
         </ThemeProvider>
       </BusinessProvider>
