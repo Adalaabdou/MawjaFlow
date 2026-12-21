@@ -210,6 +210,20 @@ export default function HomeScreen() {
                 variant="secondary"
               />
             </View>
+            <View style={styles.actionSlot}>
+              <PrimaryButton
+                title={t('home.openLabels')}
+                onPress={() => router.push('/labels/index')}
+                variant="secondary"
+              />
+            </View>
+            <View style={styles.actionSlot}>
+              <PrimaryButton
+                title={t('home.openExports')}
+                onPress={() => router.push('/exports/index')}
+                variant="secondary"
+              />
+            </View>
           </View>
         </View>
 

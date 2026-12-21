@@ -83,6 +83,8 @@ export default function RootLayout() {
             <Stack.Screen name="stock/reorder" options={{ title: t('reorder.title') }} />
             <Stack.Screen name="stock/expiry" options={{ title: t('expiry.title') }} />
             <Stack.Screen name="stock/thresholds" options={{ title: t('thresholds.title') }} />
+            <Stack.Screen name="labels/index" options={{ title: t('labels.title') }} />
+            <Stack.Screen name="exports/index" options={{ title: t('exports.title') }} />
           </Stack>
         </ThemeProvider>
       </BusinessProvider>
