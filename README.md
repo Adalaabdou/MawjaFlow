@@ -2,10 +2,10 @@
 
 Multi-tenant stock management for small businesses in Tunisia, built around NFC stickers on products.
 
-**Status: Phase 2 — domain import and product catalogue.** The Supabase schema with Row Level
-Security, the sign-up / sign-in screens, the business creation, the language switcher with full RTL,
-the product catalogue and the import of a website catalogue (Edge Function) are in place. The NFC
-sticker features come in the next phases.
+**Status: Phase 3 — NFC tagging.** The Supabase schema with Row Level Security, the sign-up /
+sign-in screens, the business creation, the language switcher with full RTL, the product catalogue,
+the import of a website catalogue (Edge Function) and the tagging of the stickers are in place. The
+stock movements in the app, the product images and the alerts come in the next phases.
 
 ## Tech stack
 
@@ -18,7 +18,7 @@ sticker features come in the next phases.
 | Routing | `expo-router` (`app/` directory)                                        |
 | i18n    | `i18next` + `react-i18next` + `expo-localization`, RTL for Arabic       |
 | Styling | React Native `StyleSheet` with logical (`start`/`end`) properties       |
-| Tests   | `node:test` (built into Node 22+) for the parsers and the SSRF guard    |
+| Tests   | `node:test` (built into Node 22+): parsers, SSRF guard, NFC rules       |
 
 ## Prerequisites
 
@@ -76,20 +76,20 @@ The dev build reads the JS bundle from Metro, so `npm start` must be running whi
 
 ## Scripts
 
-| Script                          | What it does                                               |
-| ------------------------------- | ---------------------------------------------------------- |
-| `npm start`                     | Metro bundler (for a dev build)                            |
-| `npm run android`               | Local Android development build                            |
-| `npm run ios`                   | Local iOS development build                                |
-| `npm run web`                   | Web bundler (NFC check reports no hardware)                |
-| `npm run typecheck`             | `tsc --noEmit`                                             |
-| `npm run lint`                  | ESLint (Expo config + Prettier)                            |
-| `npm test`                      | Unit tests of the Edge Function parsers and the SSRF guard |
-| `npm run format`                | Prettier write                                             |
-| `npm run format:check`          | Prettier check                                             |
-| `npm run assets:icons`          | Regenerates the placeholder app icons                      |
-| `npm run licenses:check`        | Audits the licenses of the dependency tree                 |
-| `npm run licenses:check:bundle` | Audits the licenses of what ships in the app bundle        |
+| Script                          | What it does                                                         |
+| ------------------------------- | -------------------------------------------------------------------- |
+| `npm start`                     | Metro bundler (for a dev build)                                      |
+| `npm run android`               | Local Android development build                                      |
+| `npm run ios`                   | Local iOS development build                                          |
+| `npm run web`                   | Web bundler (NFC check reports no hardware)                          |
+| `npm run typecheck`             | `tsc --noEmit`                                                       |
+| `npm run lint`                  | ESLint (Expo config + Prettier)                                      |
+| `npm test`                      | Unit tests: the Edge Function parsers, the SSRF guard, the NFC rules |
+| `npm run format`                | Prettier write                                                       |
+| `npm run format:check`          | Prettier check                                                       |
+| `npm run assets:icons`          | Regenerates the placeholder app icons                                |
+| `npm run licenses:check`        | Audits the licenses of the dependency tree                           |
+| `npm run licenses:check:bundle` | Audits the licenses of what ships in the app bundle                  |
 
 The app icons are generated placeholders (a brand tile with an NFC ring) and are **not committed**:
 `npm install` runs `postinstall` and recreates them, so a fresh clone works out of the box.
@@ -109,6 +109,8 @@ app/                     expo-router screens (file based routing)
   product/new.tsx        manual "add a product" form
   import.tsx             domain, ownership confirmation, progress, review list
   nfc-check.tsx          "is NFC supported on this device?" screen
+  tag/index.tsx          tagging a sticker: product, variant, stock, read, confirm, write
+  tag/inspect.tsx        inspect a sticker, lock it or take the lock off
 features/
   auth/AuthProvider.tsx     Supabase session, sign in / sign up / sign out
   business/BusinessProvider.tsx  businesses of the user, current business, role
@@ -119,13 +121,20 @@ features/
   products/queries.ts    read and write the products and their variants
   nfc/
     useNfcSupport.ts     reads NFC hardware/adapter state
-    components/          screen components for the NFC feature
+    tagSession.ts        the NFC session: scan, read, write and read back, lock
+    tagErrors.ts         the errors of the native layer and their stable codes
+    tagUid.ts            the identifier of a sticker, in the form of the database
+  tags/
+    decision.ts          the rule "read before write", in pure code
+    queries.ts           read and write the stickers, the batches and the movements
+    errorKeys.ts         the error codes of the NFC session and of the database
   ui/                    TextField, PrimaryButton
 lib/
   env.ts                 EXPO_PUBLIC_* configuration with validation
   supabase.ts            lazily created Supabase client (AsyncStorage sessions)
   slug.ts                shop name -> URL friendly slug
   product-match.ts       finds the products of the shop that already exist
+  tag-id.ts              the short id of a sticker (base32) and the address on it
   theme.ts               colors, spacing, radius
   app-reload.ts          reload used after a layout direction change
 i18n/
@@ -146,6 +155,7 @@ supabase/
     deno.json            the import map of the function (npm:zod, npm:@supabase/supabase-js)
     _shared/             the pure modules: parsers, SSRF guard, HTTP client, robots, LLM
     _tests/              unit tests and their fixtures (no network)
+tests/                  unit tests of the app: short id, identifier, errors, NFC rules
 docs/er-diagram.md       text ER diagram and the tenant isolation rules
 scripts/generate-icons.mjs  regenerates the placeholder app icons
 assets/images/           app icons (generated placeholders, not committed)
@@ -153,7 +163,7 @@ assets/images/           app icons (generated placeholders, not committed)
 
 ## Database (Supabase)
 
-The schema lives in `supabase/migrations/` as six numbered files, so each one can be reviewed
+The schema lives in `supabase/migrations/` as seven numbered files, so each one can be reviewed
 before it is applied:
 
 | File                          | What it does                                                                                                                                         |
@@ -164,6 +174,7 @@ before it is applied:
 | `202612210004_stock.sql`      | `batches` (qty, expiry date), `tags` (uid, tag_url, variant, batch, status), `stock_movements` and the trigger that keeps the batch quantity in sync |
 | `202612210005_rls.sql`        | RLS helpers, policies on the eight tables, grants                                                                                                    |
 | `202612210006_import.sql`     | the website of the business and its ownership confirmation, the archive flag of a product, the import jobs                                           |
+| `202612210007_tag_lock.sql`   | `tags.locked_at` and the trigger that refuses to change a locked sticker                                                                             |
 
 Apply them **after review**, in numeric order:
 
@@ -268,8 +279,79 @@ fallback is unavailable.
 | 8   | A staff member                      | sign in as a staff member and import              | the confirmation of the website is refused, only an owner can do it                                               |
 | 9   | The three languages                 | switch the language of the import screen          | the screen is right to left in Arabic, nothing is cut off                                                         |
 
+## Tagging a sticker
+
+The screen `app/tag/index.tsx` writes the short address of MawjaFlow on a sticker and links it to
+a variant and to a batch.
+
+**The rule: the sticker is always read before it is written.** The flow is:
+
+1. choose the product, then the variant (size, colour);
+2. give the quantity, the lot code and the expiry date of the batch;
+3. **read the sticker** — the app shows what it holds;
+4. if the sticker holds something, or if the database already links it to a product, the user has
+   to confirm before the content is replaced. `Cancel` is always offered;
+5. the sticker is presented again, the app writes the address and **reads it back**;
+6. the link is saved: the batch is created or found, a `receive` movement gives it its quantity,
+   and the sticker is linked to the variant and to the batch.
+
+What is written on the sticker is only the address `${EXPO_PUBLIC_APP_URL}/t/<short id>`. The short
+id is 10 characters in Crockford base32 (no I, L, O and U, so it cannot be misread). The product
+data stays in the database, the UID of the sticker is the key.
+
+**The identifier is reserved before the write.** A sticker belongs to one business only: the
+database refuses the identifier of a sticker that is already used somewhere else, and this happens
+_before_ anything is written on the sticker.
+
+**The lock.** A sticker can be locked from the "Inspect a sticker" screen, always behind a
+confirmation. The lock of the database (`tags.locked_at`) is the decision of the user: the app
+never writes over a locked sticker, and a trigger refuses the change even for the owner of the
+business. On Android the phone also writes the lock bits of the tag, which cannot be undone; on
+iPhone this is not possible and the screen says so.
+
+The rules of the flow live in `features/tags/decision.ts` and in `features/nfc/tagSession.ts`.
+They are pure code, without native access, and they are covered by the unit tests of `tests/`.
+
+### Manual test checklist
+
+| #   | Case                           | What to do                                                          | Expected                                                                                          |
+| --- | ------------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 1   | An empty sticker               | tag a product, then present a new sticker                           | it is read as empty, written, read back and linked; the screen shows the short id and the address |
+| 2   | A sticker that holds something | write an address on a sticker with another application, then tag it | its content is shown and the app asks to confirm; `Cancel` leaves the sticker untouched           |
+| 3   | A sticker already linked       | tag a sticker, then tag the same sticker again for another product  | the linked product and its lot are shown, the app asks to confirm before replacing                |
+| 4   | A sticker of another business  | present a sticker that was tagged in another business               | the write is refused before it starts: "this sticker is already registered"                       |
+| 5   | A read only sticker            | present a sticker that was locked for good                          | the app says the sticker cannot be written, nothing is changed                                    |
+| 6   | A locked sticker               | lock a sticker, then try to tag it                                  | the sticker is refused, the screen says it is locked                                              |
+| 7   | A sticker that is too small    | present a sticker whose capacity is smaller than the address        | the app says the sticker is too small, nothing is written                                         |
+| 8   | A failed write                 | move the sticker away during the write                              | the app says the write failed, the reservation is removed and the sticker is not linked           |
+| 9   | A sticker that does not answer | tag a sticker whose read back does not give the address             | the app says the sticker did not give the address back, nothing is saved                          |
+| 10  | Another sticker at the write   | present a different sticker at the write step                       | the write is refused: "another sticker was presented"                                             |
+| 11  | The user gives up              | cancel the system dialog, or press "Cancel the scan"                | the scan ends at once, the screen says the scan was cancelled, nothing is written                 |
+| 12  | No sticker                     | wait for the timeout                                                | the screen says no sticker was found in time                                                      |
+| 13  | The inspect screen             | open "Inspect a sticker" and present a tagged sticker               | the identifier, the content, the capacity and the linked product are shown                        |
+| 14  | The lock action                | lock the sticker from the inspect screen                            | a confirmation is asked first, then the sticker is locked and the screen says so                  |
+| 15  | The unlock action              | unlock the sticker from the inspect screen                          | the lock of the app is taken off; on Android the physical lock stays                              |
+| 16  | The three languages            | switch the language of the tagging screen                           | the screen is right to left in Arabic, nothing is cut off                                         |
+
 ## Notes for this phase
 
+- **Read before write.** The rule of the product: a sticker is never written without being read
+  first. The decision is pure code (`features/tags/decision.ts`), so it can be tested without a
+  phone: an empty and unknown sticker is written, a sticker that holds something or that is
+  already linked asks for a confirmation, a locked sticker is refused.
+- **The write is checked.** After the write the sticker is read back and the address has to come
+  back. A sticker that does not answer is a failure and nothing is saved.
+- **The second scan.** The write asks for the sticker again and checks that its identifier is
+  the one the user confirmed: another sticker is refused.
+- **The reservation.** The identifier of the sticker is reserved in the database _before_ the
+  write, so a sticker that belongs to another business is refused before it is touched.
+- **The quantity of a batch.** `batches.qty` is always the sum of the movements: the tagging flow
+  creates the batch with a quantity of zero and records a `receive` movement, which gives it its
+  quantity. A sticker that is tagged again for the same variant keeps its batch, so the stock is
+  not counted twice.
+- **The physical lock.** `makeReadOnly()` only works on Android and cannot be undone. The
+  database lock (`tags.locked_at`) is the decision of the user and can be taken off. The screen
+  says clearly when the device was not able to lock the sticker for good.
 - **NFC check.** `features/nfc/useNfcSupport.ts` calls `NfcManager.isSupported()` and, on Android,
   `NfcManager.isEnabled()` (iOS has no separate adapter toggle). The Expo config plugin
   (`react-native-nfc-manager`) adds the `android.permission.NFC` permission, the iOS
@@ -330,10 +412,10 @@ dependency, its license and why we use it is listed in
 `npm run licenses:check:bundle` builds the app bundle and proves that nothing outside the
 allowlist ships to the user.
 
-## Not built yet (Phase 3+)
+## Not built yet (Phase 4+)
 
-Sticker writing (read-before-write), the stock movements in the app (receive/sell/count/adjust),
-the product images (only their address is stored for now), low-stock alerts and reorder suggestions,
+The stock movements in the app (sell / count / adjust, the reception is done by the tagging), the
+product images (only their address is stored for now), low-stock alerts and reorder suggestions,
 expiry tracking, profit analytics and forecasting, AI product ideas, label printing with QR +
 barcode fallback, Excel/PDF exports for accountants.
 

@@ -76,6 +76,18 @@ export default function HomeScreen() {
           </Pressable>
         </Link>
 
+        <Link href="/tag/index" asChild>
+          <Pressable style={styles.secondaryButton} accessibilityRole="link">
+            <Text style={styles.secondaryButtonText}>{t('home.openTag')}</Text>
+          </Pressable>
+        </Link>
+
+        <Link href="/tag/inspect" asChild>
+          <Pressable style={styles.secondaryButton} accessibilityRole="link">
+            <Text style={styles.secondaryButtonText}>{t('home.openInspectTag')}</Text>
+          </Pressable>
+        </Link>
+
         <Link href="/onboarding" asChild>
           <Pressable style={styles.secondaryButton} accessibilityRole="link">
             <Text style={styles.secondaryButtonText}>{t('onboarding.title')}</Text>
