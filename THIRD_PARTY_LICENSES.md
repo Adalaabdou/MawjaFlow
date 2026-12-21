@@ -75,17 +75,27 @@ or in CI, never on the user's phone.
 
 ## Transitive packages outside the allowlist
 
-These are pulled in by the Expo CLI toolchain. None of them is bundled into the app, and none of
-them is a GPL or AGPL package. They are listed here for transparency and need a decision from the
-project owner.
+These are pulled in by the Expo CLI toolchain, the config plugins and the linters. **None of them is
+bundled into the app** — they run in Node, on a developer machine or in CI. None of them is a GPL or
+AGPL package. They are listed here for transparency and need a decision from the project owner.
 
-| Package                                                                   | Version                                   | License       | Where it comes from                                | Ships in the app |
-| ------------------------------------------------------------------------- | ----------------------------------------- | ------------- | -------------------------------------------------- | ---------------- |
-| `lightningcss` (+ `lightningcss-win32-x64-msvc`)                          | 1.33.0                                    | MPL-2.0       | CSS transformer of `@expo/metro-config` (Expo CLI) | no               |
-| `caniuse-lite`                                                            | 1.0.30001835                              | CC-BY-4.0     | Browser support data for `browserslist` (Expo CLI) | no               |
-| `minimatch` (x2), `@isaacs/nonrecursive-glob-match`, `graceful-fs`, `sax` | 10.2.6 / 11.0.20 / 1.1.9 / 4.2.12 / 2.0.0 | BlueOak-1.0.0 | Glob and file system helpers of the CLI toolchain  | no               |
-| `argparse`                                                                | 2.0.1                                     | Python-2.0    | CLI argument parsing (dev toolchain)               | no               |
-| `big-integer`, `stream-buffers`                                           | 1.6.52 / 2.2.0                            | Unlicense     | Binary plist handling in the Expo CLI              | no               |
+"Ships in the app" is not an estimate: `npm run licenses:check:bundle` builds the Metro bundle and
+checks the licence of every package inside it. The 57 packages it found are all MIT, ISC or
+Apache-2.0.
+
+| Package                           | Version      | License       | Pulled in by                                                                                                                             | Ships in the app | Why there is no MIT/Apache/BSD alternative                                                                                                                                                                                                                                                    |
+| --------------------------------- | ------------ | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lightningcss`                    | 1.33.0       | MPL-2.0       | `expo` → `@expo/metro-config@58.0.28` (requires `^1.30.1`)                                                                               | no               | The whole `lightningcss` 1.x line is MPL-2.0. It is the Rust CSS transformer Expo's Metro config uses (CSS Modules, Tailwind v4). The MIT alternative in that space is `postcss`, but swapping it means forking `@expo/metro-config`, i.e. maintaining a patched Expo CLI.                    |
+| `lightningcss-win32-x64-msvc`     | 1.33.0       | MPL-2.0       | same, prebuilt Windows binary                                                                                                            | no               | Same package, same licence, platform specific build of the crate above.                                                                                                                                                                                                                       |
+| `caniuse-lite`                    | 1.0.30001835 | CC-BY-4.0     | `expo` → `@expo/metro-config` → `browserslist@4.30.0` (requires `^1.0.30001835`)                                                         | no               | Not code but data: the Can I Use browser dataset is CC-BY-4.0. `browserslist` cannot compute browser targets without it and hard-depends on it, so the only alternative is forking `browserslist`. The attribution obligation is limited to a build-time data file that never reaches a user. |
+| `minimatch`                       | 11.0.20      | BlueOak-1.0.0 | `eslint-config-expo` → `@typescript-eslint/parser` → `@typescript-eslint/typescript-estree@8.76.0` (requires `^11.0.1`)                  | no               | The maintainer re-licensed `minimatch` from ISC to BlueOak-1.0.0 at v10. The dependent pins `^11.0.1`, so the ISC releases (3.x, 5.x, 9.x) do not satisfy it. Forcing an older major below the semver range breaks the `Minimatch` class API those consumers use.                             |
+| `minimatch`                       | 10.2.6       | BlueOak-1.0.0 | `expo` → `@expo/fingerprint@0.22.0` (requires `^10.2.6`)                                                                                 | no               | Same re-licensing at v10; the dependent pins `^10.2.6`, so only BlueOak releases satisfy it.                                                                                                                                                                                                  |
+| `@isaacs/nonrecursive-glob-match` | 1.1.9        | BlueOak-1.0.0 | `minimatch@10/11` (hard dependency of the new glob internals)                                                                            | no               | Not independently selectable: it ships as part of the `minimatch` v10+ internals and carries the same licence.                                                                                                                                                                                |
+| `graceful-fs`                     | 4.2.12       | BlueOak-1.0.0 | `expo` → `@expo/cli` → `@expo/metro-file-map` → `jest-worker` → `jest-util@29.7.0` (requires `^4.2.9`)                                   | no               | v4 is BlueOak-1.0.0; the ISC line (3.x) is out of the pinned range and is deprecated with known file descriptor issues.                                                                                                                                                                       |
+| `sax`                             | 2.0.0        | BlueOak-1.0.0 | `expo-splash-screen` → `xml2js@0.6.0` (requires `>=0.6.0`)                                                                               | no               | v2 (2024) moved to BlueOak-1.0.0. This is the **one** case where an allowlisted version exists and is reachable: `sax@1.4.1` is ISC and satisfies `>=0.6.0`, so it could be pinned with an npm `overrides` entry. Not worth the fragility for one build-time package.                         |
+| `argparse`                        | 2.0.1        | Python-2.0    | `eslint` → `@eslint/eslintrc` → `js-yaml@4.3.3` (requires `^2.0.1`)                                                                      | no               | `argparse` 2.x is published under the Python licence. MIT-licensed `argparse@1.0.10` exists, but `js-yaml@4` pins `^2.0.1`, and `js-yaml@4` is what ESLint 9 requires.                                                                                                                        |
+| `big-integer`                     | 1.6.52       | Unlicense     | `expo` → `@expo/cli` → `bplist-parser@0.3.2` and `expo-splash-screen` → `@expo/config-plugins` → `xcode` → `simple-plist` (pins `1.6.x`) | no               | Every release of the `1.6.x` line is Unlicense (public domain equivalent). There is no MIT-licensed release of this version line.                                                                                                                                                             |
+| `stream-buffers`                  | 2.2.0        | Unlicense     | `expo` → `@expo/cli` → `bplist-creator@0.1.0` (pins `2.2.x`)                                                                             | no               | The whole `2.2.x` line is Unlicense; no MIT-licensed release exists for it.                                                                                                                                                                                                                   |
 
 Notes:
 
@@ -94,8 +104,8 @@ Notes:
 - **BlueOak-1.0.0**, **Python-2.0** and **Unlicense** are permissive, they are simply not on the
   allowlist.
 - **CC-BY-4.0** is a content licence; it covers the `caniuse-lite` browser data, not shipped code.
-- They cannot be removed without forking the Expo CLI, so the realistic options are "approve as
-  build-time only" or "stop using the Expo CLI".
+- Removing them means forking the Expo CLI, so the realistic options are "approve as build-time
+  only" or "stop using the Expo CLI".
 
 **Status: pending approval by the project owner.**
 
