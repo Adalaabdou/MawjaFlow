@@ -1,23 +1,94 @@
 import { Link, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useBusiness } from '@/features/business/BusinessProvider';
+import { configureNotifications, registerPushToken } from '@/features/push/token';
+import { fetchCatalogue, type Catalogue } from '@/features/products/queries';
+import {
+  fetchExpiringBatches,
+  fetchStockSummary,
+  type ExpiringBatchRow,
+  type VariantStockRow,
+} from '@/features/stock/queries';
 import { PrimaryButton } from '@/features/ui/PrimaryButton';
 import { LanguageSwitcher } from '@/i18n/components/LanguageSwitcher';
 import { getMissingEnvKeys } from '@/lib/env';
+import { useSupabaseClient } from '@/lib/supabase';
 import { colors, radius, spacing } from '@/lib/theme';
 
-/** Home of a signed in user who already has a business. */
+/** One number of the alerts, with the screen it opens. */
+interface AlertTile {
+  /** The translation key of the label of the tile. */
+  labelKey:
+    | 'dashboard.tiles.lowStock'
+    | 'dashboard.tiles.toOrder'
+    | 'dashboard.tiles.expiringSoon'
+    | 'dashboard.tiles.expired';
+  value: number;
+  /** The screen the tile opens. */
+  route: '/stock/reorder' | '/stock/expiry';
+}
+
+/** The dashboard: the business, the alerts and the actions. */
 export default function HomeScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const { user, signOut } = useAuth();
   const { currentBusiness, currentRole } = useBusiness();
+  const client = useSupabaseClient();
+
+  const [catalogue, setCatalogue] = useState<Catalogue>({ products: [], variants: [] });
+  const [stock, setStock] = useState<VariantStockRow[]>([]);
+  const [batches, setBatches] = useState<ExpiringBatchRow[]>([]);
+  const [pushOff, setPushOff] = useState(false);
 
   const missingEnvKeys = getMissingEnvKeys();
+  const businessId = currentBusiness?.id ?? null;
+
+  const load = useCallback(async () => {
+    if (!client || !businessId) {
+      return;
+    }
+
+    const loaded = await fetchCatalogue(client, businessId);
+    const summary = await fetchStockSummary(client, businessId);
+    const expiring = await fetchExpiringBatches(client, businessId);
+
+    setCatalogue(loaded.catalogue);
+    setStock(summary.rows);
+    setBatches(expiring.rows);
+  }, [businessId, client]);
+
+  useEffect(() => {
+    // The load is scheduled on the next tick, the effect itself never sets a state.
+    const timer = setTimeout(() => {
+      void load();
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [load]);
+
+  // The phone registers its push token: the scheduled Edge Function uses it to
+  // send the alerts of the business.
+  useEffect(() => {
+    if (!client || !businessId || !user) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      configureNotifications();
+
+      void registerPushToken(client, businessId, user.id).then((result) => {
+        setPushOff(result.reason === 'no_permission');
+      });
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [businessId, client, user]);
 
   const onSignOut = async () => {
     await signOut();
@@ -31,88 +102,137 @@ export default function HomeScreen() {
         ? t('home.roleStaff')
         : '—';
 
+  const lowStock = stock.filter((row) => row.is_low_stock).length;
+  const toOrder = stock.filter((row) => row.needs_reorder).length;
+  const expiringSoon = batches.filter((row) => row.status === 'expiring_soon').length;
+  const expired = batches.filter((row) => row.status === 'expired').length;
+
+  const tiles: AlertTile[] = [
+    { labelKey: 'dashboard.tiles.lowStock', value: lowStock, route: '/stock/reorder' },
+    { labelKey: 'dashboard.tiles.toOrder', value: toOrder, route: '/stock/reorder' },
+    { labelKey: 'dashboard.tiles.expiringSoon', value: expiringSoon, route: '/stock/expiry' },
+    { labelKey: 'dashboard.tiles.expired', value: expired, route: '/stock/expiry' },
+  ];
+
+  // The three variants that have to be ordered the soonest.
+  const topSuggestions = stock
+    .filter((row) => row.needs_reorder)
+    .sort((first, second) => {
+      const firstCover = first.days_of_cover ?? Number.POSITIVE_INFINITY;
+      const secondCover = second.days_of_cover ?? Number.POSITIVE_INFINITY;
+
+      return firstCover - secondCover;
+    })
+    .slice(0, 3);
+
+  /** The name of the product of a variant. */
+  const productNameOf = (variantId: string): string => {
+    const variant = catalogue.variants.find((entry) => entry.id === variantId);
+
+    if (!variant) {
+      return '—';
+    }
+
+    return catalogue.products.find((entry) => entry.id === variant.product_id)?.name ?? '—';
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>{t('app.name')}</Text>
-        <Text style={styles.tagline}>{t('app.tagline')}</Text>
+        <View style={styles.headRow}>
+          <View style={styles.headText}>
+            <Text style={styles.title}>{currentBusiness?.name ?? t('app.name')}</Text>
+            <Text style={styles.tagline}>{t('app.tagline')}</Text>
+          </View>
+          <Text style={styles.role}>{roleLabel}</Text>
+        </View>
+
+        <View style={styles.tiles}>
+          {tiles.map((tile) => (
+            <Pressable
+              key={tile.labelKey}
+              onPress={() => router.push(tile.route)}
+              accessibilityRole="button"
+              style={styles.tile}
+            >
+              <Text style={styles.tileValue}>{tile.value}</Text>
+              <Text style={styles.tileLabel}>{t(tile.labelKey)}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {topSuggestions.length > 0 ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>{t('dashboard.toOrder')}</Text>
+
+            {topSuggestions.map((row) => (
+              <Link key={row.variant_id} href="/stock/reorder" asChild>
+                <Pressable style={styles.row} accessibilityRole="link">
+                  <View style={styles.rowText}>
+                    <Text style={styles.rowTitle}>{productNameOf(row.variant_id)}</Text>
+                    <Text style={styles.rowSubtitle}>
+                      {t('dashboard.stock')}: {row.stock_qty} · {t('dashboard.suggested')}:{' '}
+                      {row.suggested_qty}
+                    </Text>
+                  </View>
+                  <Text style={styles.chevron}>›</Text>
+                </Pressable>
+              </Link>
+            ))}
+          </View>
+        ) : null}
 
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t('home.business')}</Text>
-          <Text style={styles.businessName}>{currentBusiness?.name ?? '—'}</Text>
-          {currentBusiness?.slug ? (
-            <Text style={styles.cardBody}>{currentBusiness.slug}</Text>
-          ) : null}
-          <View style={styles.metaRow}>
-            <Text style={styles.metaLabel}>{t('home.role')}</Text>
-            <Text style={styles.metaValue}>{roleLabel}</Text>
-          </View>
-          <View style={styles.metaRow}>
-            <Text style={styles.metaLabel}>{t('home.signedInAs')}</Text>
-            <Text style={styles.metaValue}>{user?.email ?? '—'}</Text>
+          <Text style={styles.cardTitle}>{t('dashboard.actions')}</Text>
+
+          <View style={styles.actions}>
+            <View style={styles.actionSlot}>
+              <PrimaryButton title={t('home.openTag')} onPress={() => router.push('/tag/index')} />
+            </View>
+            <View style={styles.actionSlot}>
+              <PrimaryButton
+                title={t('home.openStock')}
+                onPress={() => router.push('/stock/index')}
+                variant="secondary"
+              />
+            </View>
+            <View style={styles.actionSlot}>
+              <PrimaryButton
+                title={t('home.openStocktake')}
+                onPress={() => router.push('/stock/stocktake')}
+                variant="secondary"
+              />
+            </View>
+            <View style={styles.actionSlot}>
+              <PrimaryButton
+                title={t('home.openInspectTag')}
+                onPress={() => router.push('/tag/inspect')}
+                variant="secondary"
+              />
+            </View>
           </View>
         </View>
 
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t('home.welcomeTitle')}</Text>
-          <Text style={styles.cardBody}>{t('home.welcomeBody')}</Text>
-        </View>
-
-        <Link href="/nfc-check" asChild>
-          <Pressable style={styles.primaryButton} accessibilityRole="link">
-            <Text style={styles.primaryButtonText}>{t('home.openNfcCheck')}</Text>
-          </Pressable>
-        </Link>
-
-        <Link href="/products" asChild>
-          <Pressable style={styles.secondaryButton} accessibilityRole="link">
-            <Text style={styles.secondaryButtonText}>{t('home.openProducts')}</Text>
-          </Pressable>
-        </Link>
-
-        <Link href="/import" asChild>
-          <Pressable style={styles.secondaryButton} accessibilityRole="link">
-            <Text style={styles.secondaryButtonText}>{t('home.openImport')}</Text>
-          </Pressable>
-        </Link>
-
-        <Link href="/tag/index" asChild>
-          <Pressable style={styles.secondaryButton} accessibilityRole="link">
-            <Text style={styles.secondaryButtonText}>{t('home.openTag')}</Text>
-          </Pressable>
-        </Link>
-
-        <Link href="/tag/inspect" asChild>
-          <Pressable style={styles.secondaryButton} accessibilityRole="link">
-            <Text style={styles.secondaryButtonText}>{t('home.openInspectTag')}</Text>
-          </Pressable>
-        </Link>
-
-        <Link href="/onboarding" asChild>
-          <Pressable style={styles.secondaryButton} accessibilityRole="link">
-            <Text style={styles.secondaryButtonText}>{t('onboarding.title')}</Text>
-          </Pressable>
-        </Link>
+        {pushOff ? (
+          <View style={styles.card}>
+            <Text style={styles.warningText}>{t('push.off')}</Text>
+          </View>
+        ) : null}
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>{t('language.label')}</Text>
           <LanguageSwitcher />
         </View>
 
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t('env.title')}</Text>
-          {missingEnvKeys.length === 0 ? (
-            <Text style={[styles.cardBody, styles.successText]}>{t('env.configured')}</Text>
-          ) : (
-            <>
-              <Text style={[styles.cardBody, styles.warningText]}>{t('env.missing')}</Text>
-              <Text style={styles.cardBody}>
-                {t('env.missingKeys', { keys: missingEnvKeys.join(', ') })}
-              </Text>
-              <Text style={styles.hint}>{t('env.hint')}</Text>
-            </>
-          )}
-        </View>
+        {missingEnvKeys.length > 0 ? (
+          <View style={styles.card}>
+            <Text style={styles.warningText}>{t('env.missing')}</Text>
+            <Text style={styles.hint}>
+              {t('env.missingKeys', { keys: missingEnvKeys.join(', ') })}
+            </Text>
+            <Text style={styles.hint}>{t('env.hint')}</Text>
+          </View>
+        ) : null}
 
         <PrimaryButton
           title={t('common.signOut')}
@@ -133,14 +253,52 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     gap: spacing.lg,
   },
+  headRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+  },
+  headText: {
+    flex: 1,
+    gap: 2,
+  },
   title: {
     color: colors.text,
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: '700',
   },
   tagline: {
     color: colors.textMuted,
-    fontSize: 15,
+    fontSize: 14,
+  },
+  role: {
+    color: colors.textMuted,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  tiles: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  tile: {
+    flexGrow: 1,
+    flexBasis: 140,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    gap: 2,
+  },
+  tileValue: {
+    color: colors.text,
+    fontSize: 26,
+    fontWeight: '700',
+  },
+  tileLabel: {
+    color: colors.textMuted,
+    fontSize: 12,
   },
   card: {
     backgroundColor: colors.surface,
@@ -155,66 +313,44 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
-  cardBody: {
-    color: colors.textMuted,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  businessName: {
-    color: colors.text,
-    fontSize: 20,
-    fontWeight: '700',
-  },
-  metaRow: {
+  actions: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: spacing.md,
+    flexWrap: 'wrap',
+    gap: spacing.sm,
   },
-  metaLabel: {
+  actionSlot: {
+    flexGrow: 1,
+    flexBasis: 150,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  rowText: {
+    flex: 1,
+    gap: 2,
+  },
+  rowTitle: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  rowSubtitle: {
     color: colors.textMuted,
     fontSize: 13,
   },
-  metaValue: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: '600',
-    flexShrink: 1,
-    textAlign: 'end',
+  chevron: {
+    color: colors.textMuted,
+    fontSize: 20,
   },
   hint: {
     color: colors.textMuted,
     fontSize: 12,
   },
-  successText: {
-    color: colors.success,
-  },
   warningText: {
     color: colors.warning,
-  },
-  primaryButton: {
-    backgroundColor: colors.primary,
-    borderRadius: radius.sm,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    alignItems: 'center',
-  },
-  primaryButtonText: {
-    color: colors.onPrimary,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  secondaryButton: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    alignItems: 'center',
-  },
-  secondaryButtonText: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: 13,
   },
 });

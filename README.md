@@ -76,20 +76,20 @@ The dev build reads the JS bundle from Metro, so `npm start` must be running whi
 
 ## Scripts
 
-| Script                          | What it does                                                         |
-| ------------------------------- | -------------------------------------------------------------------- |
-| `npm start`                     | Metro bundler (for a dev build)                                      |
-| `npm run android`               | Local Android development build                                      |
-| `npm run ios`                   | Local iOS development build                                          |
-| `npm run web`                   | Web bundler (NFC check reports no hardware)                          |
-| `npm run typecheck`             | `tsc --noEmit`                                                       |
-| `npm run lint`                  | ESLint (Expo config + Prettier)                                      |
-| `npm test`                      | Unit tests: the Edge Function parsers, the SSRF guard, the NFC rules |
-| `npm run format`                | Prettier write                                                       |
-| `npm run format:check`          | Prettier check                                                       |
-| `npm run assets:icons`          | Regenerates the placeholder app icons                                |
-| `npm run licenses:check`        | Audits the licenses of the dependency tree                           |
-| `npm run licenses:check:bundle` | Audits the licenses of what ships in the app bundle                  |
+| Script                          | What it does                                                                          |
+| ------------------------------- | ------------------------------------------------------------------------------------- |
+| `npm start`                     | Metro bundler (for a dev build)                                                       |
+| `npm run android`               | Local Android development build                                                       |
+| `npm run ios`                   | Local iOS development build                                                           |
+| `npm run web`                   | Web bundler (NFC check reports no hardware)                                           |
+| `npm run typecheck`             | `tsc --noEmit`                                                                        |
+| `npm run lint`                  | ESLint (Expo config + Prettier)                                                       |
+| `npm test`                      | Unit tests: the Edge Function parsers, the SSRF guard, the NFC rules, the stock rules |
+| `npm run format`                | Prettier write                                                                        |
+| `npm run format:check`          | Prettier check                                                                        |
+| `npm run assets:icons`          | Regenerates the placeholder app icons                                                 |
+| `npm run licenses:check`        | Audits the licenses of the dependency tree                                            |
+| `npm run licenses:check:bundle` | Audits the licenses of what ships in the app bundle                                   |
 
 The app icons are generated placeholders (a brand tile with an NFC ring) and are **not committed**:
 `npm install` runs `postinstall` and recreates them, so a fresh clone works out of the box.
@@ -111,6 +111,11 @@ app/                     expo-router screens (file based routing)
   nfc-check.tsx          "is NFC supported on this device?" screen
   tag/index.tsx          tagging a sticker: product, variant, stock, read, confirm, write
   tag/inspect.tsx        inspect a sticker, lock it or take the lock off
+  stock/index.tsx        the four operations: receive, sell, count, adjust
+  stock/stocktake.tsx    quick stocktake: scan many stickers, then the differences
+  stock/thresholds.tsx   the low-stock threshold of every variant
+  stock/reorder.tsx      the variants that have to be ordered again
+  stock/expiry.tsx       the batches that expire, the oldest first
 features/
   auth/AuthProvider.tsx     Supabase session, sign in / sign up / sign out
   business/BusinessProvider.tsx  businesses of the user, current business, role
@@ -128,6 +133,11 @@ features/
     decision.ts          the rule "read before write", in pure code
     queries.ts           read and write the stickers, the batches and the movements
     errorKeys.ts         the error codes of the NFC session and of the database
+  stock/
+    movements.ts         the rules of the four movements, in pure code
+    queries.ts           the movements, the thresholds and the views of the alerts
+    errorKeys.ts         the translation keys of the stock screens
+  push/token.ts         registers the push token of the phone
   ui/                    TextField, PrimaryButton
 lib/
   env.ts                 EXPO_PUBLIC_* configuration with validation
@@ -155,6 +165,11 @@ supabase/
     deno.json            the import map of the function (npm:zod, npm:@supabase/supabase-js)
     _shared/             the pure modules: parsers, SSRF guard, HTTP client, robots, LLM
     _tests/              unit tests and their fixtures (no network)
+  functions/stock-alerts/
+    index.ts             the scheduled Edge Function: the alerts and the push messages
+    deno.json            the import map of the function (npm:@supabase/supabase-js)
+    _shared/             the pure modules: the alerts and the push client
+    _tests/              unit tests of the alerts and of the push client (no network)
 tests/                  unit tests of the app: short id, identifier, errors, NFC rules
 docs/er-diagram.md       text ER diagram and the tenant isolation rules
 scripts/generate-icons.mjs  regenerates the placeholder app icons
@@ -163,18 +178,19 @@ assets/images/           app icons (generated placeholders, not committed)
 
 ## Database (Supabase)
 
-The schema lives in `supabase/migrations/` as seven numbered files, so each one can be reviewed
+The schema lives in `supabase/migrations/` as eight numbered files, so each one can be reviewed
 before it is applied:
 
-| File                          | What it does                                                                                                                                         |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `202612210001_types.sql`      | enums (`member_role`, `movement_type`, `tag_status`, `location_kind`), `updated_at` and business creator triggers                                    |
-| `202612210002_businesses.sql` | `businesses`, `business_members` (owner / staff)                                                                                                     |
-| `202612210003_catalogue.sql`  | `products`, `variants` (size, colour, sku, cost, price), `locations`                                                                                 |
-| `202612210004_stock.sql`      | `batches` (qty, expiry date), `tags` (uid, tag_url, variant, batch, status), `stock_movements` and the trigger that keeps the batch quantity in sync |
-| `202612210005_rls.sql`        | RLS helpers, policies on the eight tables, grants                                                                                                    |
-| `202612210006_import.sql`     | the website of the business and its ownership confirmation, the archive flag of a product, the import jobs                                           |
-| `202612210007_tag_lock.sql`   | `tags.locked_at` and the trigger that refuses to change a locked sticker                                                                             |
+| File                            | What it does                                                                                                                                                               |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `202612210001_types.sql`        | enums (`member_role`, `movement_type`, `tag_status`, `location_kind`), `updated_at` and business creator triggers                                                          |
+| `202612210002_businesses.sql`   | `businesses`, `business_members` (owner / staff)                                                                                                                           |
+| `202612210003_catalogue.sql`    | `products`, `variants` (size, colour, sku, cost, price), `locations`                                                                                                       |
+| `202612210004_stock.sql`        | `batches` (qty, expiry date), `tags` (uid, tag_url, variant, batch, status), `stock_movements` and the trigger that keeps the batch quantity in sync                       |
+| `202612210005_rls.sql`          | RLS helpers, policies on the eight tables, grants                                                                                                                          |
+| `202612210006_import.sql`       | the website of the business and its ownership confirmation, the archive flag of a product, the import jobs                                                                 |
+| `202612210007_tag_lock.sql`     | `tags.locked_at` and the trigger that refuses to change a locked sticker                                                                                                   |
+| `202612210008_stock_alerts.sql` | the low-stock threshold of a variant, the push tokens, the log of the alerts, and the two views of the dashboard (the stock with its sales speed, the batches that expire) |
 
 Apply them **after review**, in numeric order:
 
@@ -333,8 +349,143 @@ They are pure code, without native access, and they are covered by the unit test
 | 15  | The unlock action              | unlock the sticker from the inspect screen                          | the lock of the app is taken off; on Android the physical lock stays                              |
 | 16  | The three languages            | switch the language of the tagging screen                           | the screen is right to left in Arabic, nothing is cut off                                         |
 
+## Stock operations
+
+The screen `app/stock/index.tsx` writes the four movements of the database. Every operation starts
+with a sticker: the sticker gives the variant and the batch, the quantity is then written as one
+movement.
+
+| Operation | What it does                            | The quantity       |
+| --------- | --------------------------------------- | ------------------ |
+| Receive   | the stock that just arrived             | positive           |
+| Sell      | the stock that just left                | positive           |
+| Count     | the counted quantity replaces the batch | zero is allowed    |
+| Adjust    | a correction                            | signed, never zero |
+
+`batches.qty` is never written by the app: it is always the sum of the movements, and the trigger
+of the database updates it. A sale that would make the stock negative is refused by the database.
+
+## The quick stocktake
+
+The screen `app/stock/stocktake.tsx` scans many stickers in a row, without a form for each of them.
+When the user is done, the app compares what was found with what was expected:
+
+- the stickers that were scanned, grouped by batch, with the number found and the number expected;
+- the batches that have stickers but were not scanned.
+
+The user can then write the quantity they really counted: every difference is written as a `count`
+movement, exactly what a physical inventory does.
+
+## The alerts
+
+Three screens answer the questions of a shopkeeper:
+
+- **Low-stock thresholds** (`app/stock/thresholds.tsx`): the quantity below which a variant is low,
+  set for each variant.
+- **To order again** (`app/stock/reorder.tsx`): the variants whose stock is low, or that will not
+  last 30 days at the speed of the last 30 days. The speed is the number of pieces sold in the
+  last 30 days divided by 30. The suggested quantity is the bigger of "the threshold minus the
+  stock" and "30 days of sales minus the stock".
+- **Expiry dates** (`app/stock/expiry.tsx`): the batches with an expiry date, the oldest first
+  (FIFO): the expired ones, then the ones that expire within 30 days.
+
+The dashboard (`app/home.tsx`) shows the four numbers (low stock, to order, expiring, expired) and
+the three variants that have to be ordered the soonest.
+
+The two views behind these screens (`variant_stock_summary` and `expiring_batches`) are
+`security invoker`: the Row Level Security of the tables below them still decides what a user sees.
+
+## The push notifications
+
+The phone registers its push token in `push_tokens` when the user opens the dashboard. The app
+never reads the token again.
+
+The Edge Function `supabase/functions/stock-alerts` is called by a schedule, once a day. It reads
+the alerts of every business, sends one message per alert to the phones of that business, in the
+language of each phone, and writes what it sent in `stock_alerts`: **the same alert is never sent
+twice on the same day**. A phone that Expo does not know any more is removed from the database.
+
+The function is not callable from the app: it only accepts the service role key, which only the
+schedule holds.
+
+### Scheduling the function
+
+The simplest way, with no SQL and no secret to manage:
+
+Supabase → Edge Functions → `stock-alerts` → **Schedules** → create a schedule with `0 7 * * *`
+(once a day at 07:00 UTC).
+
+The SQL way, with `pg_cron` and `pg_net`. The migration creates the job when the two secrets of the
+project are in the vault:
+
+```sql
+-- once, in the SQL editor of the project
+select vault.create_secret('https://YOUR-PROJECT-REF.supabase.co', 'mawjaflow_project_url', 'MawjaFlow project URL');
+select vault.create_secret('YOUR-SERVICE-ROLE-KEY', 'mawjaflow_service_role_key', 'MawjaFlow service role key');
+```
+
+Then apply the migration again. Without the two secrets the migration still applies: it only says
+that the schedule has to be created by hand.
+
+### Deploying the function
+
+```bash
+supabase functions deploy stock-alerts
+```
+
+The optional secret of Expo (it raises the quota of the push service):
+
+```bash
+supabase secrets set EXPO_ACCESS_TOKEN=your-expo-access-token
+```
+
+To try the function without waiting for the schedule:
+
+```bash
+supabase functions invoke stock-alerts --header "Authorization: Bearer YOUR-SERVICE-ROLE-KEY"
+```
+
+### Manual test checklist
+
+| #   | Case                            | What to do                                            | Expected                                                      |
+| --- | ------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------- |
+| 1   | A reception                     | scan a tagged sticker, "Receive", 10                  | the batch grows by 10, a `receive` movement in the history    |
+| 2   | A sale                          | the same sticker, "Sell", 3                           | the batch shrinks by 3, a `sell` movement                     |
+| 3   | A sale bigger than the stock    | the same sticker, "Sell", 100                         | refused: the movement would make the stock negative           |
+| 4   | A count                         | the same sticker, "Count", 8                          | the batch becomes 8, a `count` movement                       |
+| 5   | An adjustment                   | the same sticker, "Adjust", -2                        | the batch shrinks by 2, a signed movement                     |
+| 6   | An adjustment of zero           | the same sticker, "Adjust", 0                         | refused, the quantity has to be greater than zero             |
+| 7   | A quantity that is not a number | the same sticker, "Receive", "12abc"                  | refused before the request                                    |
+| 8   | A sticker without a batch       | scan a sticker that was never tagged                  | "this sticker is not linked to a batch"                       |
+| 9   | The quick stocktake             | scan three stickers, then stop                        | the list shows the stickers found against the ones expected   |
+| 10  | A stocktake with a difference   | write a counted quantity different from the stock     | a `count` movement is written and the batch follows           |
+| 11  | A low-stock threshold           | set a threshold of 5 on a variant that has 3 pieces   | the variant is low, the dashboard counts it                   |
+| 12  | The reorder list                | sell 10 pieces a day, keep 20 in stock                | the variant is suggested, with the quantity to order          |
+| 13  | The expiry list                 | set an expiry date in the past and another in 10 days | the expired batch comes first, then the one that expires soon |
+| 14  | The dashboard                   | open the home screen                                  | the four numbers and the three suggestions are there          |
+| 15  | A push                          | register the phone, then run the function             | the phone receives the alert, in the language of the app      |
+| 16  | The same alert twice            | run the function twice on the same day                | the second run sends nothing                                  |
+
 ## Notes for this phase
 
+- **The quantity is never written directly.** Every operation writes one `stock_movement` and the
+  trigger of the database updates the batch. The app cannot make the stock negative: the database
+  refuses it.
+- **The stocktake compares the stickers, not the pieces.** One sticker stands for a batch, not for
+  one piece: the stocktake counts the stickers of each batch and compares them with the ones the
+  database knows. The quantity is then corrected by a `count` movement.
+- **The sales speed.** The reorder suggestion uses the sales of the last 30 days: the average
+  daily sales give the number of days the current stock lasts, and the suggestion is the quantity
+  that covers 30 more days. A variant that never sold anything is never suggested.
+- **The alerts are sent once a day.** The Edge Function writes what it sent in `stock_alerts`, and
+  the unique index of that table refuses the same alert twice on the same day.
+- **The push token is never read by the app.** It is written once, when the dashboard opens, and
+  the Edge Function is the only thing that reads it afterwards.
+- **The push service of Expo.** No push SDK ships inside the app: the messages go through the
+  public API of Expo, from the Edge Function. The optional `EXPO_ACCESS_TOKEN` only raises the
+  quota.
+- **A simulator has no push token.** `expo-device` tells a simulator from a real phone, so the app
+  does not try to register anything on a simulator.
 - **Read before write.** The rule of the product: a sticker is never written without being read
   first. The decision is pure code (`features/tags/decision.ts`), so it can be tested without a
   phone: an empty and unknown sticker is written, a sticker that holds something or that is
@@ -401,6 +552,10 @@ They are pure code, without native access, and they are covered by the unit test
 eas build --profile development --platform android   # or: npx expo run:android
 ```
 
+> **Phase 4 changed `app.json`**: the config plugin of `expo-notifications` was added (the
+> permission of the notifications on Android and the channel of the alerts). The push
+> notifications need a **new development build**: a Metro reload is not enough.
+
 A language switch reloads the app at runtime: expo-updates on an EAS build, the dev client
 reload in a local development build (expo-updates is disabled there).
 
@@ -412,12 +567,12 @@ dependency, its license and why we use it is listed in
 `npm run licenses:check:bundle` builds the app bundle and proves that nothing outside the
 allowlist ships to the user.
 
-## Not built yet (Phase 4+)
+## Not built yet (Phase 5+)
 
-The stock movements in the app (sell / count / adjust, the reception is done by the tagging), the
-product images (only their address is stored for now), low-stock alerts and reorder suggestions,
-expiry tracking, profit analytics and forecasting, AI product ideas, label printing with QR +
-barcode fallback, Excel/PDF exports for accountants.
+The stock locations (the batches exist, but no screen chooses a place yet), the product images
+(only their address is stored for now), the purchase orders, the profit analytics and the
+forecasting, the AI product ideas, the label printing with QR + barcode fallback, the Excel/PDF
+exports for accountants.
 
 ## References
 

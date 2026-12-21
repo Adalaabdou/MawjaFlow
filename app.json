@@ -60,6 +60,13 @@
           "nfcPermission": "MawjaFlow reads and writes NFC stickers to manage product stock.",
           "includeNdefEntitlement": true
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#208AEF",
+          "defaultChannel": "alerts"
+        }
       ]
     ],
     "experiments": {

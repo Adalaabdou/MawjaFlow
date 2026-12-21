@@ -78,6 +78,11 @@ export default function RootLayout() {
             <Stack.Screen name="nfc-check" options={{ title: t('nfc.title') }} />
             <Stack.Screen name="tag/index" options={{ title: t('tag.title') }} />
             <Stack.Screen name="tag/inspect" options={{ title: t('tag.inspectTitle') }} />
+            <Stack.Screen name="stock/index" options={{ title: t('stock.title') }} />
+            <Stack.Screen name="stock/stocktake" options={{ title: t('stocktake.title') }} />
+            <Stack.Screen name="stock/reorder" options={{ title: t('reorder.title') }} />
+            <Stack.Screen name="stock/expiry" options={{ title: t('expiry.title') }} />
+            <Stack.Screen name="stock/thresholds" options={{ title: t('thresholds.title') }} />
           </Stack>
         </ThemeProvider>
       </BusinessProvider>

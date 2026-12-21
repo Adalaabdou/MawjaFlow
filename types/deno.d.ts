@@ -9,4 +9,9 @@ declare namespace Deno {
   function serve(handler: (request: Request) => Response | Promise<Response>): {
     finished: Promise<void>;
   };
+
+  /** The environment variables of the runtime: the secrets of the function. */
+  const env: {
+    get(key: string): string | undefined;
+  };
 }
