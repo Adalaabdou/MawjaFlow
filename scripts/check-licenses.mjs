@@ -261,7 +261,12 @@ function auditBundle(bundlePath) {
   const bundle = readFileSync(bundlePath, 'utf8');
   const names = new Set();
 
-  for (const match of bundle.matchAll(/node_modules[\\/]((?:@[^\\/"']+[\\/])?[^\\/"']+)/g)) {
+  // Only real package path segments are collected. The loose pattern also matched
+  // strings such as `"/node_modules/"` inside an embedded package.json and the
+  // `node_modules/.bin` helper directory, which is not a package.
+  for (const match of bundle.matchAll(
+    /node_modules[\\/]((?:@[A-Za-z0-9._-]+[\\/])?[A-Za-z0-9][A-Za-z0-9._-]*)/g,
+  )) {
     names.add(match[1].replace(/\\/g, '/'));
   }
 
