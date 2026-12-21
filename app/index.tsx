@@ -1,113 +1,47 @@
-import { Link } from 'expo-router';
-import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Redirect } from 'expo-router';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { LanguageSwitcher } from '@/i18n/components/LanguageSwitcher';
-import { getMissingEnvKeys } from '@/lib/env';
-import { colors, radius, spacing } from '@/lib/theme';
+import { useAuth } from '@/features/auth/AuthProvider';
+import { useBusiness } from '@/features/business/BusinessProvider';
+import { colors } from '@/lib/theme';
 
-export default function HomeScreen() {
-  const { t } = useTranslation();
-  const missingEnvKeys = getMissingEnvKeys();
+/**
+ * Entry screen: it only decides where the user has to go.
+ *
+ *   no session   -> /sign-in
+ *   no business  -> /onboarding
+ *   otherwise    -> /home
+ */
+export default function IndexScreen() {
+  const { session, loading: authLoading } = useAuth();
+  const { currentBusiness, loading: businessLoading } = useBusiness();
 
-  return (
-    <SafeAreaView style={styles.container} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>{t('app.name')}</Text>
-        <Text style={styles.tagline}>{t('app.tagline')}</Text>
+  // The session and the businesses must be known before choosing the screen,
+  // otherwise the user would see a flash of the sign in screen.
+  if (authLoading || businessLoading) {
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
 
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t('home.phaseTitle')}</Text>
-          <Text style={styles.cardBody}>{t('home.phaseBody')}</Text>
-        </View>
+  if (!session) {
+    return <Redirect href="/sign-in" />;
+  }
 
-        <Link href="/nfc-check" asChild>
-          <Pressable style={styles.primaryButton} accessibilityRole="link">
-            <Text style={styles.primaryButtonText}>{t('home.openNfcCheck')}</Text>
-          </Pressable>
-        </Link>
+  if (!currentBusiness) {
+    return <Redirect href="/onboarding" />;
+  }
 
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t('language.label')}</Text>
-          <LanguageSwitcher />
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t('env.title')}</Text>
-          {missingEnvKeys.length === 0 ? (
-            <Text style={[styles.cardBody, styles.successText]}>{t('env.configured')}</Text>
-          ) : (
-            <>
-              <Text style={[styles.cardBody, styles.warningText]}>{t('env.missing')}</Text>
-              <Text style={styles.cardBody}>
-                {t('env.missingKeys', { keys: missingEnvKeys.join(', ') })}
-              </Text>
-              <Text style={styles.hint}>{t('env.hint')}</Text>
-            </>
-          )}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
-  );
+  return <Redirect href="/home" />;
 }
 
 const styles = StyleSheet.create({
-  container: {
+  loading: {
     flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    padding: spacing.lg,
-    gap: spacing.lg,
-  },
-  title: {
-    color: colors.text,
-    fontSize: 28,
-    fontWeight: '700',
-  },
-  tagline: {
-    color: colors.textMuted,
-    fontSize: 15,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.lg,
-    gap: spacing.sm,
-  },
-  cardTitle: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  cardBody: {
-    color: colors.textMuted,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  hint: {
-    color: colors.textMuted,
-    fontSize: 12,
-  },
-  successText: {
-    color: colors.success,
-  },
-  warningText: {
-    color: colors.warning,
-  },
-  primaryButton: {
-    backgroundColor: colors.primary,
-    borderRadius: radius.sm,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
     alignItems: 'center',
-  },
-  primaryButtonText: {
-    color: colors.onPrimary,
-    fontSize: 15,
-    fontWeight: '600',
+    justifyContent: 'center',
+    backgroundColor: colors.background,
   },
 });

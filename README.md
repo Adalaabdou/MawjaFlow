@@ -2,8 +2,10 @@
 
 Multi-tenant stock management for small businesses in Tunisia, built around NFC stickers on products.
 
-**Status: Phase 0 — project skeleton.** The app boots, the navigation, i18n (ar/fr/en with RTL) and the
-NFC hardware check are in place. No business feature is built yet.
+**Status: Phase 1 — tenancy, auth and i18n.** The Supabase schema (businesses, members, products,
+variants, locations, batches, tags, stock movements) with Row Level Security, the sign-up / sign-in
+screens, the business creation and the language switcher with full RTL are in place. The catalogue
+and the NFC sticker features come in the next phases.
 
 ## Tech stack
 
@@ -93,16 +95,24 @@ The app icons are generated placeholders (a brand tile with an NFC ring) and are
 
 ```
 app/                     expo-router screens (file based routing)
-  _layout.tsx            root stack, theme, i18n bootstrap
-  index.tsx              home placeholder + language switcher + env status
+  _layout.tsx            root stack, theme, i18n bootstrap, auth + business providers
+  index.tsx              entry screen: sends the user to /sign-in, /onboarding or /home
+  sign-in.tsx            email + password sign in
+  sign-up.tsx            account creation
+  onboarding.tsx         business creation, business list, business switch
+  home.tsx               current business, account, language, NFC check
   nfc-check.tsx          "is NFC supported on this device?" screen
 features/
+  auth/AuthProvider.tsx     Supabase session, sign in / sign up / sign out
+  business/BusinessProvider.tsx  businesses of the user, current business, role
   nfc/
     useNfcSupport.ts     reads NFC hardware/adapter state
     components/          screen components for the NFC feature
+  ui/                    TextField, PrimaryButton
 lib/
   env.ts                 EXPO_PUBLIC_* configuration with validation
   supabase.ts            lazily created Supabase client (AsyncStorage sessions)
+  slug.ts                shop name -> URL friendly slug
   theme.ts               colors, spacing, radius
   app-reload.ts          reload used after a layout direction change
 i18n/
@@ -113,9 +123,63 @@ i18n/
   locales/{en,fr,ar}.ts  translation files (English is the source of truth)
   components/            LanguageSwitcher
 types/env.d.ts           typing for the EXPO_PUBLIC_* variables
+supabase/
+  migrations/            numbered SQL migrations (applied in this order)
+  seed.sql               demo user + demo business
+  tests/                 pgTAP tests for the Row Level Security
+docs/er-diagram.md       text ER diagram and the tenant isolation rules
 scripts/generate-icons.mjs  regenerates the placeholder app icons
 assets/images/           app icons (generated placeholders, not committed)
 ```
+
+## Database (Supabase)
+
+The schema lives in `supabase/migrations/` as five numbered files, so each one can be reviewed
+before it is applied:
+
+| File                          | What it does                                                                                                                                         |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `202612210001_types.sql`      | enums (`member_role`, `movement_type`, `tag_status`, `location_kind`), `updated_at` and business creator triggers                                    |
+| `202612210002_businesses.sql` | `businesses`, `business_members` (owner / staff)                                                                                                     |
+| `202612210003_catalogue.sql`  | `products`, `variants` (size, colour, sku, cost, price), `locations`                                                                                 |
+| `202612210004_stock.sql`      | `batches` (qty, expiry date), `tags` (uid, tag_url, variant, batch, status), `stock_movements` and the trigger that keeps the batch quantity in sync |
+| `202612210005_rls.sql`        | RLS helpers, policies on the eight tables, grants                                                                                                    |
+
+Apply them **after review**, in numeric order:
+
+```bash
+supabase db push        # applies every migration of supabase/migrations to the linked project
+```
+
+The same files can be pasted one by one into the Supabase dashboard → **SQL Editor**, in the same
+order. `supabase db push` is the only command that changes a database; the app never migrates by
+itself.
+
+> The Supabase GitHub integration deploys the migrations that reach `main` to the production
+> database. `main` must therefore only ever receive migrations that have been reviewed.
+
+Seed data and tests:
+
+```bash
+supabase db reset       # local database: applies the migrations + supabase/seed.sql
+supabase test db        # runs supabase/tests/rls_isolation_test.sql (pgTAP)
+```
+
+`supabase/seed.sql` creates the demo user `demo@mawjaflow.app` (password `demo1234`) with a complete
+demo business. The RLS test proves the core rule of the product: a user of business A can neither
+read nor write the rows of business B.
+
+The data model is documented as text in [docs/er-diagram.md](./docs/er-diagram.md).
+
+### Tenant isolation in short
+
+- Every tenant table carries `business_id`.
+- Composite foreign keys `(parent_id, business_id)` make a cross-tenant link impossible, even for
+  the database owner.
+- Row Level Security is the second layer: the policies only let a user touch the businesses they
+  are a member of.
+- `stock_movements` is append-only: it has no update and no delete policy, so the history stays
+  trustworthy for the accountant exports.
 
 ## Notes for this phase
 
@@ -141,6 +205,12 @@ assets/images/           app icons (generated placeholders, not committed)
   recreates the activity, and limits the app languages to en/fr/ar.
 - **Supabase.** The client is created lazily so a missing `.env` shows a setup hint on the home
   screen instead of crashing at startup.
+- **Auth.** The screens call Supabase Auth with the anon key. The tenant isolation is **not** done
+  in the app: it is enforced by the Row Level Security policies of the database, so a modified
+  client cannot read another business.
+- **Business creation.** The client inserts the business without a `created_by`: a database trigger
+  fills it with the session user, so nobody can create a business in the name of somebody else.
+  The creator then inserts their own membership row with the role `owner`.
 
 ### When a new build is needed
 
@@ -163,12 +233,12 @@ dependency, its license and why we use it is listed in
 `npm run licenses:check:bundle` builds the app bundle and proves that nothing outside the
 allowlist ships to the user.
 
-## Not built yet (Phase 1+)
+## Not built yet (Phase 2+)
 
 Product import from a website domain, sticker writing (read-before-write), stock movements
-(receive/sell/count/adjust), low-stock alerts and reorder suggestions, expiry tracking, profit
-analytics and forecasting, AI product ideas, label printing with QR + barcode fallback, Excel/PDF
-exports for accountants.
+(receive/sell/count/adjust) in the app, low-stock alerts and reorder suggestions, expiry tracking,
+profit analytics and forecasting, AI product ideas, label printing with QR + barcode fallback,
+Excel/PDF exports for accountants.
 
 ## References
 

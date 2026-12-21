@@ -59,14 +59,31 @@ that ends up in the app, so "it is only a dev dependency" is a fact and not a ho
 **All 30 direct dependencies are MIT, except `typescript` which is Apache-2.0. No direct dependency
 is outside the allowlist.**
 
+### Phase log
+
+| Phase   | Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Phase 0 | 2026-12-21 | Initial dependency tree: 30 direct dependencies, 59 packages in the shipped bundle, 11 transitive packages approved as build-time only.                                                                                                                                                                                                                                                                                                          |
+| Phase 1 | 2026-12-21 | **No new npm dependency.** The auth screens and the business provider use `@supabase/supabase-js` and `@react-native-async-storage/async-storage`, which were already direct dependencies. The rest of the phase is SQL (`supabase/migrations/`, `supabase/seed.sql`, `supabase/tests/`) and app code. The bundle grew from 59 to 69 packages because the Supabase client is now actually imported by a screen; all 69 are inside the allowlist. |
+
+No code was copied from a reference project in Phase 1. The SQL schema follows the **data model**
+of InvenTree (MIT) — tables and relations, not code — and keeps its MIT notice in the reference
+table below.
+
 ---
 
 ## What ships inside the app
 
 Verified on 2026-12-21 with `npm run licenses:check:bundle`:
 
-**59 packages are bundled into the app, all of them MIT, ISC or Apache-2.0. Nothing outside the
+**69 packages are bundled into the app, all of them MIT, ISC, Apache-2.0 or 0BSD. Nothing outside the
 allowlist ships.**
+
+The 10 packages added in Phase 1 come from the Supabase client that the auth screens now import:
+`@supabase/supabase-js` and its `@supabase/auth-js`, `@supabase/postgrest-js`, `@supabase/realtime-js`,
+`@supabase/storage-js`, `@supabase/functions-js` and `@supabase/phoenix` sub-packages, plus
+`@react-native-async-storage/async-storage` (the session store) and their small dependencies
+(`@ungap/structured-clone`, `base64-js`, `whatwg-fetch`). All of them are MIT or ISC.
 
 The bundle audit is what proves this. `node_modules` also contains a few packages that are **not**
 in the bundle (see below): they belong to the Expo CLI toolchain that runs on a developer machine
@@ -81,8 +98,8 @@ bundled into the app** — they run in Node, on a developer machine or in CI. No
 AGPL package. They are listed here for transparency and need a decision from the project owner.
 
 "Ships in the app" is not an estimate: `npm run licenses:check:bundle` builds the Metro bundle and
-checks the licence of every package inside it. The 59 packages it found are all MIT, ISC or
-Apache-2.0.
+checks the licence of every package inside it. The 69 packages it found are all MIT, ISC, Apache-2.0
+or 0BSD.
 
 | Package                           | Version      | License       | Pulled in by                                                                                                                             | Ships in the app | Why there is no MIT/Apache/BSD alternative                                                                                                                                                                                                                                                    |
 | --------------------------------- | ------------ | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
