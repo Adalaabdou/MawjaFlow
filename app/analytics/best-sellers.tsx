@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBusiness } from '@/features/business/BusinessProvider';
-import { daysAgoUtc, isValidDate, todayUtc } from '@/features/analytics/dates';
-import { computeBestSellers } from '@/features/analytics/reports';
+import { daysAgoUtc, isValidDate, todayUtc } from '@/lib/dates';
+import { computeBestSellers, type BestSellerLine } from '@/features/analytics/reports';
 import { useAnalytics } from '@/features/analytics/useAnalytics';
 import { PrimaryButton } from '@/features/ui/PrimaryButton';
 import { PeriodPicker } from '@/features/ui/PeriodPicker';
@@ -54,57 +54,76 @@ export default function BestSellersScreen() {
     setApplied({ from, to });
   }, [from, to]);
 
+  /** One line of the best sellers. */
+  const renderLine = useCallback(
+    ({ item: line, index }: { item: BestSellerLine; index: number }) => (
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>
+          {index + 1}. {line.product}
+        </Text>
+        <Text style={styles.cardBody}>{line.variant}</Text>
+
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>{t('analytics.qtySold')}</Text>
+          <Text style={styles.rowValue}>{line.qtySold}</Text>
+        </View>
+
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>{t('analytics.revenue')}</Text>
+          <Text style={styles.rowValue}>{formatMoney(line.revenue, currency)}</Text>
+        </View>
+
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>{t('analytics.share')}</Text>
+          <Text style={styles.rowValue}>{(line.share * 100).toFixed(1)}%</Text>
+        </View>
+      </View>
+    ),
+    [currency, t],
+  );
+
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>{t('analytics.bestSellers')}</Text>
-        <Text style={styles.hint}>{t('analytics.bestSellersExplanation')}</Text>
+      {/* The list is a FlatList: a shop with hundreds of variants does not
+          mount every card at once. */}
+      <FlatList
+        data={lines}
+        keyExtractor={(line) => line.variantId}
+        renderItem={renderLine}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={
+          <>
+            <Text style={styles.title}>{t('analytics.bestSellers')}</Text>
+            <Text style={styles.hint}>{t('analytics.bestSellersExplanation')}</Text>
 
-        <PeriodPicker
-          from={from}
-          to={to}
-          onChange={(value) => {
-            setFrom(value.from);
-            setTo(value.to);
-          }}
-        />
+            <PeriodPicker
+              from={from}
+              to={to}
+              onChange={(value) => {
+                setFrom(value.from);
+                setTo(value.to);
+              }}
+            />
 
-        <PrimaryButton title={t('analytics.apply')} onPress={onApply} />
+            <PrimaryButton title={t('analytics.apply')} onPress={onApply} />
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        {periodError ? <Text style={styles.error}>{periodError}</Text> : null}
-        {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
+            {error ? (
+              <Text style={styles.error} accessibilityLiveRegion="polite">
+                {error}
+              </Text>
+            ) : null}
+            {periodError ? <Text style={styles.error}>{periodError}</Text> : null}
+            {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
 
-        {!loading && lines.length === 0 ? (
-          <View style={styles.card}>
-            <Text style={styles.cardBody}>{t('analytics.empty')}</Text>
-          </View>
-        ) : null}
-
-        {lines.map((line, index) => (
-          <View key={line.variantId} style={styles.card}>
-            <Text style={styles.cardTitle}>
-              {index + 1}. {line.product}
-            </Text>
-            <Text style={styles.cardBody}>{line.variant}</Text>
-
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>{t('analytics.qtySold')}</Text>
-              <Text style={styles.rowValue}>{line.qtySold}</Text>
-            </View>
-
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>{t('analytics.revenue')}</Text>
-              <Text style={styles.rowValue}>{formatMoney(line.revenue, currency)}</Text>
-            </View>
-
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>{t('analytics.share')}</Text>
-              <Text style={styles.rowValue}>{(line.share * 100).toFixed(1)}%</Text>
-            </View>
-          </View>
-        ))}
-      </ScrollView>
+            {!loading && lines.length === 0 ? (
+              <View style={styles.card}>
+                <Text style={styles.cardBody}>{t('analytics.empty')}</Text>
+              </View>
+            ) : null}
+          </>
+        }
+      />
     </SafeAreaView>
   );
 }

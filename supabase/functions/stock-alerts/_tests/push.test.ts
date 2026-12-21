@@ -13,20 +13,36 @@ function message(to: string): PushMessage {
   };
 }
 
-/** A fetch that answers with the given tickets. */
+/**
+ * A fetch that answers the way Expo does: one ticket per message of the
+ * request, and the same ticket for every message.
+ *
+ * The tickets of the array are the answers of the first messages: the last one
+ * is repeated for the rest, so a request of any size gets as many tickets as
+ * it has messages.
+ */
 function fakeFetch(
   tickets: { status: string; id?: string; message?: string; details?: { error?: string } }[],
 ) {
   const calls: { url: string; headers: Record<string, string>; body: unknown }[] = [];
 
   const impl = async (url: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? '{}'));
+
     calls.push({
       url: String(url),
       headers: (init?.headers ?? {}) as Record<string, string>,
-      body: JSON.parse(String(init?.body ?? '{}')),
+      body,
     });
 
-    return new Response(JSON.stringify({ data: tickets }), {
+    const count = Array.isArray(body.messages) ? body.messages.length : 0;
+    const answers = Array.from({ length: count }, (_, index) => {
+      const ticket = tickets[Math.min(index, tickets.length - 1)];
+
+      return ticket ?? { status: 'ok' };
+    });
+
+    return new Response(JSON.stringify({ data: answers }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -88,14 +104,41 @@ test('a phone that does not exist any more is reported', async () => {
 });
 
 test('the messages are sent by hundreds', async () => {
-  const fetchMock = fakeFetch([{ status: 'ok' }, { status: 'ok' }, { status: 'ok' }]);
+  const fetchMock = fakeFetch([{ status: 'ok' }]);
 
   const messages = Array.from({ length: 250 }, (_, index) => message(`token-${index}`));
 
   const result = await sendPush(messages, { fetchImpl: fetchMock.impl });
 
+  // Expo takes a hundred messages per request: 250 messages are three
+  // requests, and every message of every request is answered.
   assert.equal(fetchMock.calls.length, 3);
-  assert.equal(result.sent, 3);
+
+  const chunks = fetchMock.calls.map(
+    (call) => (call.body as { messages: unknown[] }).messages.length,
+  );
+
+  assert.deepEqual(chunks, [100, 100, 50]);
+
+  assert.equal(result.sent, 250);
+  assert.equal(result.failed, 0);
+});
+
+test('a message the service does not answer for is not sent', async () => {
+  // The service answers for one message only: the other one was never
+  // confirmed, so it cannot be counted as sent.
+  const impl = (async () =>
+    new Response(JSON.stringify({ data: [{ status: 'ok' }] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as unknown as typeof fetch;
+
+  const result = await sendPush([message('token-a'), message('token-b')], { fetchImpl: impl });
+
+  assert.equal(result.sent, 1);
+  assert.equal(result.failed, 1);
+  assert.equal(result.errors.length, 1);
+  assert.match(result.errors[0], /did not answer/);
 });
 
 test('a service that does not answer is a failure, not a crash', async () => {

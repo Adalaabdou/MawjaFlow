@@ -8,12 +8,17 @@
     "scheme": "mawjaflow",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "ios": {
       "bundleIdentifier": "app.mawjaflow",
+      "buildNumber": "1",
       "supportsTablet": true
     },
     "android": {
       "package": "app.mawjaflow",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

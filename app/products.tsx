@@ -6,14 +6,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBusiness } from '@/features/business/BusinessProvider';
 import { fetchCatalogue, type Catalogue, type VariantRow } from '@/features/products/queries';
+import { friendlyError } from '@/features/ui/errorMessage';
 import { PrimaryButton } from '@/features/ui/PrimaryButton';
 import { TextField } from '@/features/ui/TextField';
+import { isRtlLanguage } from '@/i18n/languages';
 import { useSupabaseClient } from '@/lib/supabase';
 import { colors, radius, spacing } from '@/lib/theme';
 
 /** The catalogue of the business, with the search and the archive filter. */
 export default function ProductsScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const client = useSupabaseClient();
   const { currentBusiness } = useBusiness();
@@ -37,9 +39,9 @@ export default function ProductsScreen() {
     const result = await fetchCatalogue(client, businessId, { includeArchived: showArchived });
 
     setCatalogue(result.catalogue);
-    setError(result.error);
+    setError(friendlyError(result.error, t));
     setLoading(false);
-  }, [client, businessId, showArchived]);
+  }, [client, businessId, showArchived, t]);
 
   useEffect(() => {
     // The load is scheduled on the next tick, the effect itself never sets a state.
@@ -159,7 +161,7 @@ export default function ProductsScreen() {
                   <Text style={styles.archived}>{t('products.archived')}</Text>
                 ) : null}
               </View>
-              <Text style={styles.chevron}>›</Text>
+              <Text style={styles.chevron}>{isRtlLanguage(i18n.language) ? '‹' : '›'}</Text>
             </Pressable>
           );
         }}

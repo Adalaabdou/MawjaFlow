@@ -15,6 +15,7 @@ import {
 import { fetchCatalogue, type Catalogue } from '@/features/products/queries';
 import { tagDatabaseErrorKey, tagErrorKey } from '@/features/tags/errorKeys';
 import { findBatch, findTagByUid, setTagLock, type TagRow } from '@/features/tags/queries';
+import { friendlyError } from '@/features/ui/errorMessage';
 import { PrimaryButton } from '@/features/ui/PrimaryButton';
 import { useSupabaseClient } from '@/lib/supabase';
 import { colors, radius, spacing } from '@/lib/theme';
@@ -62,7 +63,11 @@ export default function InspectTagScreen() {
     const loaded = await fetchCatalogue(client, businessId);
 
     setCatalogue(loaded.catalogue);
-  }, [client, businessId]);
+
+    // Without this the screen shows an empty list with no word: the user cannot
+    // tell an empty catalogue from a failed read.
+    setError(friendlyError(loaded.error, t));
+  }, [client, businessId, t]);
 
   useEffect(() => {
     // The load is scheduled on the next tick, the effect itself never sets a state.
@@ -239,7 +244,11 @@ export default function InspectTagScreen() {
         <Text style={styles.title}>{t('tag.inspectTitle')}</Text>
         <Text style={styles.hint}>{t('tag.inspectHint')}</Text>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
 
         {busy ? (

@@ -106,6 +106,9 @@ function sheetStyle(grid: SheetGrid): string {
       line-height: 1.35;
     }
     .field { margin-right: 2mm; }
+    /* In Arabic the fields are read from right to left: the space between two
+       fields is on the other side. */
+    [dir="rtl"] .field { margin-right: 0; margin-left: 2mm; }
     .field-key { color: #666; }
     .field-value { font-weight: 600; }
     .label-business {

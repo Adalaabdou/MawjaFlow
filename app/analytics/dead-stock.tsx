@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBusiness } from '@/features/business/BusinessProvider';
-import { todayUtc } from '@/features/analytics/dates';
-import { computeDeadStock } from '@/features/analytics/reports';
+import { todayUtc } from '@/lib/dates';
+import { computeDeadStock, type DeadStockLine } from '@/features/analytics/reports';
 import { useAnalytics } from '@/features/analytics/useAnalytics';
 import { formatMoney } from '@/lib/money';
 import { colors, radius, spacing } from '@/lib/theme';
@@ -44,80 +44,98 @@ export default function DeadStockScreen() {
 
   const totalValue = lines.reduce((total, line) => total + line.value, 0);
 
-  return (
-    <SafeAreaView style={styles.container} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>{t('analytics.deadStock')}</Text>
-        <Text style={styles.hint}>{t('analytics.deadStockExplanation')}</Text>
+  /** One line of the dead stock: one batch that did not move. */
+  const renderLine = useCallback(
+    ({ item: line }: { item: DeadStockLine }) => (
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>{line.product}</Text>
+        <Text style={styles.cardBody}>{line.variant}</Text>
+        {line.lotCode ? (
+          <Text style={styles.cardBody}>
+            {t('analytics.lot')}: {line.lotCode}
+          </Text>
+        ) : null}
 
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t('analytics.days')}</Text>
-
-          <View style={styles.choices}>
-            {DEAD_DAYS.map((value) => (
-              <Pressable
-                key={value}
-                onPress={() => setDays(value)}
-                accessibilityRole="button"
-                style={[styles.choice, value === days ? styles.choiceActive : null]}
-              >
-                <Text style={styles.choiceText}>{value}</Text>
-              </Pressable>
-            ))}
-          </View>
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>{t('analytics.qty')}</Text>
+          <Text style={styles.rowValue}>{line.qty}</Text>
         </View>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>{t('analytics.value')}</Text>
+          <Text style={styles.rowValue}>{formatMoney(line.value, currency)}</Text>
+        </View>
 
-        {!loading && lines.length === 0 ? (
-          <View style={styles.card}>
-            <Text style={styles.cardBody}>{t('analytics.deadStockEmpty')}</Text>
-          </View>
-        ) : null}
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>{t('analytics.daysSince')}</Text>
+          <Text style={styles.rowValue}>
+            {line.daysSinceLastMovement === null
+              ? t('analytics.neverMoved')
+              : t('analytics.daysCount', { count: line.daysSinceLastMovement })}
+          </Text>
+        </View>
+      </View>
+    ),
+    [currency, t],
+  );
 
-        {lines.length > 0 ? (
-          <View style={styles.card}>
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>{t('analytics.deadStockTotal')}</Text>
-              <Text style={[styles.rowValue, styles.rowValueStrong]}>
-                {formatMoney(totalValue, currency)}
-              </Text>
+  return (
+    <SafeAreaView style={styles.container} edges={['bottom']}>
+      {/* The list is a FlatList: a shop with hundreds of batches does not
+          mount every card at once. */}
+      <FlatList
+        data={lines}
+        keyExtractor={(line) => line.batchId}
+        renderItem={renderLine}
+        contentContainerStyle={styles.content}
+        ListHeaderComponent={
+          <>
+            <Text style={styles.title}>{t('analytics.deadStock')}</Text>
+            <Text style={styles.hint}>{t('analytics.deadStockExplanation')}</Text>
+
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>{t('analytics.days')}</Text>
+
+              <View style={styles.choices}>
+                {DEAD_DAYS.map((value) => (
+                  <Pressable
+                    key={value}
+                    onPress={() => setDays(value)}
+                    accessibilityRole="button"
+                    style={[styles.choice, value === days ? styles.choiceActive : null]}
+                  >
+                    <Text style={styles.choiceText}>{value}</Text>
+                  </Pressable>
+                ))}
+              </View>
             </View>
-          </View>
-        ) : null}
 
-        {lines.map((line) => (
-          <View key={line.batchId} style={styles.card}>
-            <Text style={styles.cardTitle}>{line.product}</Text>
-            <Text style={styles.cardBody}>{line.variant}</Text>
-            {line.lotCode ? (
-              <Text style={styles.cardBody}>
-                {t('analytics.lot')}: {line.lotCode}
+            {error ? (
+              <Text style={styles.error} accessibilityLiveRegion="polite">
+                {error}
               </Text>
             ) : null}
+            {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
 
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>{t('analytics.qty')}</Text>
-              <Text style={styles.rowValue}>{line.qty}</Text>
-            </View>
+            {!loading && lines.length === 0 ? (
+              <View style={styles.card}>
+                <Text style={styles.cardBody}>{t('analytics.deadStockEmpty')}</Text>
+              </View>
+            ) : null}
 
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>{t('analytics.value')}</Text>
-              <Text style={styles.rowValue}>{formatMoney(line.value, currency)}</Text>
-            </View>
-
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>{t('analytics.daysSince')}</Text>
-              <Text style={styles.rowValue}>
-                {line.daysSinceLastMovement === null
-                  ? t('analytics.neverMoved')
-                  : t('analytics.daysCount', { count: line.daysSinceLastMovement })}
-              </Text>
-            </View>
-          </View>
-        ))}
-      </ScrollView>
+            {lines.length > 0 ? (
+              <View style={styles.card}>
+                <View style={styles.row}>
+                  <Text style={styles.rowLabel}>{t('analytics.deadStockTotal')}</Text>
+                  <Text style={[styles.rowValue, styles.rowValueStrong]}>
+                    {formatMoney(totalValue, currency)}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+          </>
+        }
+      />
     </SafeAreaView>
   );
 }

@@ -23,12 +23,20 @@ export function TextField({
       <Text style={styles.label}>{label}</Text>
       <TextInput
         {...inputProps}
+        // The label of the field is what the screen reader reads: the
+        // placeholder is not enough (it disappears as soon as the user types).
+        accessibilityLabel={label}
+        accessibilityHint={hint ?? undefined}
         autoCapitalize={autoCapitalize}
         style={[styles.input, error ? styles.inputError : null, style]}
         placeholderTextColor={colors.textMuted}
       />
       {hint ? <Text style={styles.hint}>{hint}</Text> : null}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? (
+        <Text style={styles.error} accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
     </View>
   );
 }

@@ -109,16 +109,22 @@ test('the batches give the expiry alerts, the oldest first', () => {
     productNames: { 'product-1': 'Olive oil' },
     variants: [],
     batches: [
-      batch({ batch_id: 'b2', status: 'expired', days_left: -3 }),
+      // The rows of the view come in any order: the alert of the batch that
+      // expired first has to be the first one.
       batch({ batch_id: 'b1', status: 'expiring_soon', days_left: 5 }),
+      batch({ batch_id: 'b2', status: 'expired', days_left: -3 }),
     ],
   });
 
   assert.equal(alerts.length, 2);
-  assert.equal(alerts[0].kind, 'expiring');
-  assert.match(alerts[0].body, /LOT-1/);
-  assert.equal(alerts[1].kind, 'expired');
-  assert.match(alerts[1].body, /3 days ago/);
+
+  // The oldest expiry date first: the batch that expired three days ago comes
+  // before the one that expires in five days.
+  assert.equal(alerts[0].kind, 'expired');
+  assert.match(alerts[0].body, /3 days ago/);
+  assert.equal(alerts[1].kind, 'expiring');
+  assert.match(alerts[1].body, /LOT-1/);
+  assert.match(alerts[1].body, /expires in 5 days/);
 });
 
 test('the alert is written in the language of the phone', () => {

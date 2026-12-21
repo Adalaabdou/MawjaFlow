@@ -5,8 +5,10 @@
  * hands them to the pure computations. Every screen shows the same numbers.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { useBusiness } from '@/features/business/BusinessProvider';
+import { friendlyError } from '@/features/ui/errorMessage';
 import { useSupabaseClient } from '@/lib/supabase';
 
 import { toAnalyticsData, type AnalyticsData } from './data.ts';
@@ -14,7 +16,9 @@ import {
   fetchAnalyticsBatches,
   fetchAnalyticsCatalogue,
   fetchAnalyticsSales,
+  type AnalyticsBatchRow,
   type AnalyticsRange,
+  type AnalyticsSaleRow,
 } from './queries.ts';
 
 export interface AnalyticsState {
@@ -38,6 +42,7 @@ export function useAnalytics(options: {
 }): AnalyticsState {
   const client = useSupabaseClient();
   const { currentBusiness } = useBusiness();
+  const { t } = useTranslation();
 
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -57,30 +62,22 @@ export function useAnalytics(options: {
 
     setLoading(true);
 
-    const catalogue = await fetchAnalyticsCatalogue(client, businessId);
+    // The three reads do not depend on each other: they are asked at the same
+    // time.
+    const [catalogue, sales, batches] = await Promise.all([
+      fetchAnalyticsCatalogue(client, businessId),
+      withSales
+        ? fetchAnalyticsSales(client, businessId, { from, to })
+        : Promise.resolve({ rows: [] as AnalyticsSaleRow[], error: null as string | null }),
+      withBatches
+        ? fetchAnalyticsBatches(client, businessId)
+        : Promise.resolve({ rows: [] as AnalyticsBatchRow[], error: null as string | null }),
+    ]);
 
-    if (catalogue.error) {
-      setError(catalogue.error);
-      setLoading(false);
-      return;
-    }
+    const failure = catalogue.error ?? sales.error ?? batches.error;
 
-    const sales = withSales
-      ? await fetchAnalyticsSales(client, businessId, { from, to })
-      : { rows: [], error: null };
-
-    if (sales.error) {
-      setError(sales.error);
-      setLoading(false);
-      return;
-    }
-
-    const batches = withBatches
-      ? await fetchAnalyticsBatches(client, businessId)
-      : { rows: [], error: null };
-
-    if (batches.error) {
-      setError(batches.error);
+    if (failure) {
+      setError(friendlyError(failure, t));
       setLoading(false);
       return;
     }
@@ -90,7 +87,7 @@ export function useAnalytics(options: {
     );
     setError(null);
     setLoading(false);
-  }, [businessId, client, from, to, withBatches, withSales]);
+  }, [businessId, client, from, to, t, withBatches, withSales]);
 
   useEffect(() => {
     // The load is scheduled on the next tick, the effect itself never sets a state.

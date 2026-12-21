@@ -20,6 +20,7 @@ import {
   updateProduct,
   saveVariants,
 } from '@/features/products/queries';
+import { friendlyError } from '@/features/ui/errorMessage';
 import { PrimaryButton } from '@/features/ui/PrimaryButton';
 import { TextField } from '@/features/ui/TextField';
 import { matchImportedProducts } from '@/lib/product-match';
@@ -182,6 +183,10 @@ export default function ImportScreen() {
     const { catalogue } = await fetchCatalogue(client, businessId);
     let saved = 0;
 
+    // The first failure stops the loop: the counter of the job has to be the
+    // number of products that were really written.
+    let failure: string | null = null;
+
     for (const row of review) {
       if (!row.selected || row.action === 'skip') {
         continue;
@@ -200,7 +205,12 @@ export default function ImportScreen() {
       if (row.action === 'merge' && row.mergeProductId) {
         const target = row.mergeProductId;
 
-        await updateProduct(client, target, productValues);
+        const updated = await updateProduct(client, target, productValues);
+
+        if (updated.error) {
+          failure = friendlyError(updated.error, t);
+          break;
+        }
 
         // The variants that already exist are updated, the others are added.
         const variants = row.variants.map((variant) => {
@@ -214,7 +224,13 @@ export default function ImportScreen() {
           return { ...variant, id: existing?.id };
         });
 
-        await saveVariants(client, businessId, target, variants);
+        const written = await saveVariants(client, businessId, target, variants);
+
+        if (written.error) {
+          failure = friendlyError(written.error, t);
+          break;
+        }
+
         saved += 1;
         continue;
       }
@@ -224,15 +240,24 @@ export default function ImportScreen() {
       if (created.productId) {
         saved += 1;
       } else if (created.code === '23505') {
-        setError(t('products.skuDuplicate'));
+        failure = t('products.skuDuplicate');
+        break;
       } else {
-        setError(t('products.loadError'));
+        failure = t('products.loadError');
+        break;
       }
     }
 
     await client.from('import_jobs').update({ products_saved: saved }).eq('id', result.job_id);
 
     setSaving(false);
+
+    if (failure) {
+      // The screen stays here: the products that were written are saved, and
+      // the shopkeeper sees what went wrong.
+      setError(failure);
+      return;
+    }
 
     if (saved > 0) {
       router.replace('/products');
@@ -281,7 +306,11 @@ export default function ImportScreen() {
               </View>
             </Pressable>
 
-            {error ? <Text style={styles.error}>{error}</Text> : null}
+            {error ? (
+              <Text style={styles.error} accessibilityLiveRegion="polite">
+                {error}
+              </Text>
+            ) : null}
 
             <PrimaryButton
               title={t('import.start')}
@@ -334,6 +363,7 @@ export default function ImportScreen() {
                     onPress={() =>
                       setReview((rows) => rows.map((row) => ({ ...row, selected: true })))
                     }
+                    accessibilityRole="button"
                   >
                     <Text style={styles.link}>{t('import.selectAll')}</Text>
                   </Pressable>
@@ -341,6 +371,7 @@ export default function ImportScreen() {
                     onPress={() =>
                       setReview((rows) => rows.map((row) => ({ ...row, selected: false })))
                     }
+                    accessibilityRole="button"
                   >
                     <Text style={styles.link}>{t('import.deselectAll')}</Text>
                   </Pressable>
@@ -359,6 +390,10 @@ export default function ImportScreen() {
                         onPress={() => updateRow(row.key, { selected: !row.selected })}
                         accessibilityRole="checkbox"
                         accessibilityState={{ checked: row.selected }}
+                        accessibilityLabel={row.name}
+                        // The mark is 24 points wide: the touch area is widened
+                        // so that the target reaches 44 points.
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                         style={[styles.checkbox, row.selected && styles.checkboxChecked]}
                       >
                         {row.selected ? <Text style={styles.checkboxMark}>✓</Text> : null}
@@ -465,7 +500,11 @@ export default function ImportScreen() {
                   </View>
                 ))}
 
-                {error ? <Text style={styles.error}>{error}</Text> : null}
+                {error ? (
+                  <Text style={styles.error} accessibilityLiveRegion="polite">
+                    {error}
+                  </Text>
+                ) : null}
 
                 <PrimaryButton
                   title={t('import.saveSelected')}

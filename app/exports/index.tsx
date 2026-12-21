@@ -23,6 +23,7 @@ import {
 import { translateMovementTypes, translateReport } from '@/features/exports/translate';
 import { toReport, type Report } from '@/features/exports/types';
 import { buildXlsx } from '@/features/exports/xlsx';
+import { friendlyError } from '@/features/ui/errorMessage';
 import { PrimaryButton } from '@/features/ui/PrimaryButton';
 import { TextField } from '@/features/ui/TextField';
 import { isRtlLanguage } from '@/i18n/languages';
@@ -118,7 +119,7 @@ export default function ExportsScreen() {
       const { rows, error } = await fetchValuationInputs(client, businessId);
 
       if (error) {
-        setError(error);
+        setError(friendlyError(error, t));
         return null;
       }
 
@@ -134,7 +135,7 @@ export default function ExportsScreen() {
       const { rows, error } = await fetchExpiringInputs(client, businessId);
 
       if (error) {
-        setError(error);
+        setError(friendlyError(error, t));
         return null;
       }
 
@@ -150,7 +151,7 @@ export default function ExportsScreen() {
       const { rows, error } = await fetchMovementInputs(client, businessId, { from, to });
 
       if (error) {
-        setError(error);
+        setError(friendlyError(error, t));
         return null;
       }
 
@@ -238,7 +239,11 @@ export default function ExportsScreen() {
         <Text style={styles.title}>{t('exports.title')}</Text>
         <Text style={styles.hint}>{t('exports.hint')}</Text>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
 
         <View style={styles.card}>

@@ -90,6 +90,7 @@ const en = {
     variants: 'Variants',
     addVariant: 'Add a variant',
     removeVariant: 'Remove the variant',
+    barcode: 'Barcode',
     save: 'Save',
     saved: 'Saved',
     archive: 'Archive',
@@ -177,6 +178,7 @@ const en = {
     unsupported: 'This device has no NFC hardware',
     disabled: 'NFC hardware found, but NFC is turned off',
     error: 'Could not read the NFC status',
+    errorDetail: 'The NFC of this phone could not be checked. Close the app and try again.',
     checkAgain: 'Check again',
     androidNote: 'On Android, switch NFC on from the quick settings if it is disabled.',
     iosNote: 'On iPhone, NFC works in the background; writing a tag needs an active session.',
@@ -600,6 +602,10 @@ const en = {
     signOut: 'Sign out',
     back: 'Back',
     cancel: 'Cancel',
+    errors: {
+      network: 'The phone could not reach the server. Check the connection and try again.',
+      generic: 'Something went wrong. Try again.',
+    },
   },
 };
 

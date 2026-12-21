@@ -1,8 +1,9 @@
 /**
- * The dates of the analytics screens.
+ * The dates of the app.
  *
  * The dates are the ones of the database: everything is read in UTC, so the
- * first day of a period is the same for everybody.
+ * first day of a period is the same for everybody, whatever the time zone of
+ * the phone.
  */
 
 /** Today, as `YYYY-MM-DD`. */

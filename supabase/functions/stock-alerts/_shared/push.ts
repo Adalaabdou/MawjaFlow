@@ -114,10 +114,20 @@ export async function sendPush(
 
     const tickets = payload.data ?? [];
 
+    // The service answers one ticket per message. A message without a ticket
+    // was never confirmed: it is not sent.
+    let missing = 0;
+
     for (let position = 0; position < chunk.length; position += 1) {
       const ticket = tickets[position];
 
-      if (!ticket || ticket.status === 'ok') {
+      if (!ticket) {
+        missing += 1;
+        result.failed += 1;
+        continue;
+      }
+
+      if (ticket.status === 'ok') {
         result.sent += 1;
         continue;
       }
@@ -132,6 +142,12 @@ export async function sendPush(
       }
 
       result.errors.push(ticket.message ?? code ?? 'the message was refused');
+    }
+
+    if (missing > 0) {
+      result.errors.push(
+        `the push service did not answer for ${missing} message${missing > 1 ? 's' : ''}`,
+      );
     }
   }
 

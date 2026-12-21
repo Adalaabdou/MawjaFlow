@@ -175,7 +175,14 @@ export function buildAlerts(input: {
     }
   }
 
-  for (const row of input.batches) {
+  // The alerts of the batches go from the oldest to the newest: the batch that
+  // expired first is the most urgent one. The rows of the view come in any
+  // order (the view has no ORDER BY), so they are sorted here.
+  const orderedBatches = [...input.batches].sort(
+    (left, right) => left.days_left - right.days_left || compareText(left.batch_id, right.batch_id),
+  );
+
+  for (const row of orderedBatches) {
     const name = input.productNames[row.product_id] ?? row.lot_code ?? '';
     const lot = row.lot_code ? `${name} (${row.lot_code})` : name;
 
@@ -225,4 +232,22 @@ export function alertKey(alert: Alert): string {
 /** The alerts that were not sent yet today. */
 export function filterAlreadySent(alerts: Alert[], sentKeys: Set<string>): Alert[] {
   return alerts.filter((alert) => !sentKeys.has(alertKey(alert)));
+}
+
+/**
+ * Compares two words without the collation of the phone.
+ *
+ * The order of the lines must be the same on every device, so the comparison
+ * stays on the characters and not on the language of the system.
+ */
+function compareText(left: string, right: string): number {
+  if (left < right) {
+    return -1;
+  }
+
+  if (left > right) {
+    return 1;
+  }
+
+  return 0;
 }

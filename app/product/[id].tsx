@@ -8,12 +8,13 @@ import { useBusiness } from '@/features/business/BusinessProvider';
 import {
   deleteProduct,
   deleteVariants,
-  fetchCatalogue,
+  fetchProductWithVariants,
   saveVariants,
   setArchived,
   updateProduct,
   type ProductRow,
 } from '@/features/products/queries';
+import { friendlyError } from '@/features/ui/errorMessage';
 import { PrimaryButton } from '@/features/ui/PrimaryButton';
 import { TextField } from '@/features/ui/TextField';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -83,19 +84,19 @@ export default function ProductDetailScreen() {
 
     setLoading(true);
 
-    const { catalogue, error: loadError } = await fetchCatalogue(client, businessId, {
-      includeArchived: true,
-    });
-
-    const found = catalogue.products.find((entry) => entry.id === productId) ?? null;
+    // Only the product of the screen is read: the whole catalogue of the
+    // business is not needed to show one product.
+    const {
+      product: found,
+      variants,
+      error: loadError,
+    } = await fetchProductWithVariants(client, businessId, productId);
 
     setProduct(found);
-    setDrafts(
-      catalogue.variants.filter((variant) => variant.product_id === productId).map(toDraft),
-    );
-    setError(loadError);
+    setDrafts(variants.map(toDraft));
+    setError(friendlyError(loadError, t));
     setLoading(false);
-  }, [client, businessId, productId]);
+  }, [client, businessId, productId, t]);
 
   useEffect(() => {
     // The load is scheduled on the next tick, the effect itself never sets a state.
@@ -154,7 +155,7 @@ export default function ProductDetailScreen() {
     });
 
     if (result.error) {
-      setError(result.error);
+      setError(friendlyError(result.error, t));
       setBusy(false);
       return;
     }
@@ -176,13 +177,26 @@ export default function ProductDetailScreen() {
 
     if (variantResult.error) {
       // 23505 is the unique constraint of the SKU.
-      setError(variantResult.code === '23505' ? t('products.skuDuplicate') : variantResult.error);
+      setError(
+        variantResult.code === '23505'
+          ? t('products.skuDuplicate')
+          : friendlyError(variantResult.error, t),
+      );
       setBusy(false);
       return;
     }
 
     if (removedIds.length > 0) {
-      await deleteVariants(client, removedIds);
+      const deleted = await deleteVariants(client, removedIds);
+
+      // A variant that was not removed stays in the database: the screen says
+      // so instead of saying "Saved".
+      if (deleted.error) {
+        setError(friendlyError(deleted.error, t));
+        setBusy(false);
+        return;
+      }
+
       setRemovedIds([]);
     }
 
@@ -200,7 +214,7 @@ export default function ProductDetailScreen() {
     const result = await setArchived(client, product.id, !product.archived_at);
 
     if (result.error) {
-      setError(result.error);
+      setError(friendlyError(result.error, t));
     }
 
     await load();
@@ -218,7 +232,9 @@ export default function ProductDetailScreen() {
 
     if (result.error) {
       // 23503 is the foreign key: the product has a stock history.
-      setError(result.code === '23503' ? t('products.deleteBlocked') : result.error);
+      setError(
+        result.code === '23503' ? t('products.deleteBlocked') : friendlyError(result.error, t),
+      );
       setBusy(false);
       setConfirmDelete(false);
       return;
@@ -319,14 +335,19 @@ export default function ProductDetailScreen() {
                 </View>
                 <View style={styles.half}>
                   <TextField
-                    label={t('products.sku')}
+                    label={t('products.barcode')}
                     value={draft.barcode}
                     onChangeText={(value) => updateVariant(index, { barcode: value })}
                   />
                 </View>
               </View>
-              <Pressable onPress={() => removeVariant(index)} accessibilityRole="button">
-                <Text style={styles.link}>{t('products.removeVariant')}</Text>
+              <Pressable
+                onPress={() => removeVariant(index)}
+                accessibilityRole="button"
+                accessibilityLabel={t('products.removeVariant')}
+                style={styles.link}
+              >
+                <Text style={styles.linkText}>{t('products.removeVariant')}</Text>
               </Pressable>
             </View>
           ))}
@@ -342,7 +363,11 @@ export default function ProductDetailScreen() {
           <Text style={styles.hint}>{`${t('products.source')}: ${product.source_url}`}</Text>
         ) : null}
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
         {saved ? <Text style={styles.success}>{t('products.saved')}</Text> : null}
 
         <PrimaryButton title={t('products.save')} onPress={() => void onSave()} loading={busy} />
@@ -422,6 +447,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   link: {
+    // The target of a link has to be at least 44 points high.
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  linkText: {
     color: colors.primary,
     fontSize: 13,
     fontWeight: '600',

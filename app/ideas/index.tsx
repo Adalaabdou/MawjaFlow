@@ -11,6 +11,7 @@ import {
   fetchProductIdeas,
   type ProductIdeaRow,
 } from '@/features/ideas/queries';
+import { friendlyError } from '@/features/ui/errorMessage';
 import { PrimaryButton } from '@/features/ui/PrimaryButton';
 import { SUPPORTED_LANGUAGES, type SupportedLanguage } from '@/i18n/languages';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -60,9 +61,9 @@ export default function IdeasScreen() {
     const result = await fetchProductIdeas(client, businessId);
 
     setIdeas(result.rows);
-    setError(result.error);
+    setError(friendlyError(result.error, t));
     setLoading(false);
-  }, [businessId, client]);
+  }, [businessId, client, t]);
 
   useEffect(() => {
     // The load is scheduled on the next tick, the effect itself never sets a state.
@@ -129,7 +130,11 @@ export default function IdeasScreen() {
           <Text style={styles.noticeBody}>{t('ideas.noticeBody')}</Text>
         </View>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
         {notice ? <Text style={styles.success}>{notice}</Text> : null}
         {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
 

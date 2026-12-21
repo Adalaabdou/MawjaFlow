@@ -1,10 +1,14 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { daysAgoUtc, todayUtc } from '@/features/analytics/dates';
-import { computeForecast, computeSeasonality } from '@/features/analytics/reports';
+import { daysAgoUtc, todayUtc } from '@/lib/dates';
+import {
+  computeForecast,
+  computeSeasonality,
+  type ForecastLine,
+} from '@/features/analytics/reports';
 import { useAnalytics } from '@/features/analytics/useAnalytics';
 import { colors, radius, spacing } from '@/lib/theme';
 
@@ -46,51 +50,72 @@ export default function ForecastScreen() {
     return { lines, seasonality };
   }, [data]);
 
-  return (
-    <SafeAreaView style={styles.container} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>{t('analytics.forecast')}</Text>
-        <Text style={styles.hint}>{t('analytics.forecastExplanation')}</Text>
+  /** The lines of the forecast, an empty list while the screen waits. */
+  const forecastLines = useMemo(() => result?.lines ?? [], [result]);
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
+  /** One line of the forecast: one variant. */
+  const renderLine = useCallback(
+    ({ item: line }: { item: ForecastLine }) => (
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>{line.product}</Text>
+        <Text style={styles.cardBody}>{line.variant}</Text>
 
-        {!loading && result && result.lines.length === 0 ? (
-          <View style={styles.card}>
-            <Text style={styles.cardBody}>{t('analytics.empty')}</Text>
-          </View>
+        <Text style={styles.explanation}>
+          {t('analytics.forecastAverage', { average: line.averageDailySales.toFixed(2) })}
+        </Text>
+
+        {line.seasonalFactor !== 1 ? (
+          <Text style={styles.explanation}>
+            {t('analytics.forecastSeason', { factor: line.seasonalFactor.toFixed(2) })}
+          </Text>
         ) : null}
 
-        {result?.lines.map((line) => (
-          <View key={line.variantId} style={styles.card}>
-            <Text style={styles.cardTitle}>{line.product}</Text>
-            <Text style={styles.cardBody}>{line.variant}</Text>
+        <Text style={styles.explanation}>
+          {t('analytics.forecastResult', { forecast: line.forecast7Days.toFixed(1) })}
+        </Text>
 
-            <Text style={styles.explanation}>
-              {t('analytics.forecastAverage', { average: line.averageDailySales.toFixed(2) })}
-            </Text>
+        {!line.enoughData ? (
+          <Text style={styles.warning}>{t('analytics.forecastNotEnough')}</Text>
+        ) : null}
 
-            {line.seasonalFactor !== 1 ? (
-              <Text style={styles.explanation}>
-                {t('analytics.forecastSeason', { factor: line.seasonalFactor.toFixed(2) })}
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>{t('analytics.historyDays')}</Text>
+          <Text style={styles.rowValue}>{line.historyDays}</Text>
+        </View>
+      </View>
+    ),
+    [t],
+  );
+
+  return (
+    <SafeAreaView style={styles.container} edges={['bottom']}>
+      {/* The list is a FlatList: a shop with hundreds of variants does not
+          mount every card at once. */}
+      <FlatList
+        data={forecastLines}
+        keyExtractor={(line) => line.variantId}
+        renderItem={renderLine}
+        contentContainerStyle={styles.content}
+        ListHeaderComponent={
+          <>
+            <Text style={styles.title}>{t('analytics.forecast')}</Text>
+            <Text style={styles.hint}>{t('analytics.forecastExplanation')}</Text>
+
+            {error ? (
+              <Text style={styles.error} accessibilityLiveRegion="polite">
+                {error}
               </Text>
             ) : null}
+            {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
 
-            <Text style={styles.explanation}>
-              {t('analytics.forecastResult', { forecast: line.forecast7Days.toFixed(1) })}
-            </Text>
-
-            {!line.enoughData ? (
-              <Text style={styles.warning}>{t('analytics.forecastNotEnough')}</Text>
+            {!loading && forecastLines.length === 0 ? (
+              <View style={styles.card}>
+                <Text style={styles.cardBody}>{t('analytics.empty')}</Text>
+              </View>
             ) : null}
-
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>{t('analytics.historyDays')}</Text>
-              <Text style={styles.rowValue}>{line.historyDays}</Text>
-            </View>
-          </View>
-        ))}
-      </ScrollView>
+          </>
+        }
+      />
     </SafeAreaView>
   );
 }

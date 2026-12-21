@@ -84,6 +84,50 @@ export async function fetchCatalogue(
   return { catalogue: { products, variants: (variantRows ?? []) as VariantRow[] }, error: null };
 }
 
+/**
+ * Reads one product and its variants.
+ *
+ * The screen of a product does not need the whole catalogue of the business:
+ * it reads the product it shows and its variants, nothing else. The archived
+ * products are read too: a product can be archived and still be opened.
+ */
+export async function fetchProductWithVariants(
+  client: SupabaseClient,
+  businessId: string,
+  productId: string,
+): Promise<{ product: ProductRow | null; variants: VariantRow[]; error: string | null }> {
+  const { data: productRow, error: productError } = await client
+    .from('products')
+    .select(
+      'id, business_id, name, category, description, image_url, source_domain, source_url, external_ref, archived_at, created_at, updated_at',
+    )
+    .eq('business_id', businessId)
+    .eq('id', productId)
+    .maybeSingle();
+
+  if (productError) {
+    return { product: null, variants: [], error: productError.message };
+  }
+
+  const product = (productRow ?? null) as ProductRow | null;
+
+  if (!product) {
+    return { product: null, variants: [], error: null };
+  }
+
+  const { data: variantRows, error: variantError } = await client
+    .from('variants')
+    .select('id, business_id, product_id, sku, size, colour, cost, price, barcode')
+    .eq('business_id', businessId)
+    .eq('product_id', productId);
+
+  if (variantError) {
+    return { product, variants: [], error: variantError.message };
+  }
+
+  return { product, variants: (variantRows ?? []) as VariantRow[], error: null };
+}
+
 /** The values a product is written with. */
 export interface ProductInput {
   name: string;

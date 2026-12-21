@@ -75,7 +75,11 @@ export default function OnboardingScreen() {
           <Text style={styles.subtitle}>{t('onboarding.subtitle')}</Text>
         </View>
 
-        {error ? <Text style={styles.error}>{t('onboarding.loadError')}</Text> : null}
+        {error ? (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {t('onboarding.loadError')}
+          </Text>
+        ) : null}
 
         {businesses.length > 0 ? (
           <View style={styles.card}>
@@ -135,7 +139,11 @@ export default function OnboardingScreen() {
             hint={t('onboarding.slugHint')}
           />
 
-          {formError ? <Text style={styles.error}>{formError}</Text> : null}
+          {formError ? (
+            <Text style={styles.error} accessibilityLiveRegion="polite">
+              {formError}
+            </Text>
+          ) : null}
 
           <PrimaryButton
             title={t('onboarding.createButton')}
