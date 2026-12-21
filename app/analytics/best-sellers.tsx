@@ -1,0 +1,168 @@
+import { useCallback, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { useBusiness } from '@/features/business/BusinessProvider';
+import { daysAgoUtc, isValidDate, todayUtc } from '@/features/analytics/dates';
+import { computeBestSellers } from '@/features/analytics/reports';
+import { useAnalytics } from '@/features/analytics/useAnalytics';
+import { PrimaryButton } from '@/features/ui/PrimaryButton';
+import { PeriodPicker } from '@/features/ui/PeriodPicker';
+import { formatMoney } from '@/lib/money';
+import { colors, radius, spacing } from '@/lib/theme';
+
+/** What leaves the shelf the fastest: the best sellers of a period. */
+export default function BestSellersScreen() {
+  const { t } = useTranslation();
+  const { currentBusiness } = useBusiness();
+
+  const [from, setFrom] = useState(daysAgoUtc(30));
+  const [to, setTo] = useState(todayUtc());
+  const [applied, setApplied] = useState({ from: daysAgoUtc(30), to: todayUtc() });
+
+  const range = useMemo(() => ({ from: applied.from, to: applied.to }), [applied]);
+  const { loading, error, data } = useAnalytics({ range, withBatches: false });
+
+  const currency = currentBusiness?.currency ?? 'TND';
+
+  const periodError = useMemo(() => {
+    if (!isValidDate(applied.from) || !isValidDate(applied.to)) {
+      return t('analytics.errors.date');
+    }
+
+    if (applied.from > applied.to) {
+      return t('analytics.errors.range');
+    }
+
+    return null;
+  }, [applied, t]);
+
+  const lines = useMemo(() => {
+    if (!data) {
+      return [];
+    }
+
+    return computeBestSellers({
+      products: data.products,
+      variants: data.variants,
+      movements: data.movements,
+    });
+  }, [data]);
+
+  const onApply = useCallback(() => {
+    setApplied({ from, to });
+  }, [from, to]);
+
+  return (
+    <SafeAreaView style={styles.container} edges={['bottom']}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Text style={styles.title}>{t('analytics.bestSellers')}</Text>
+        <Text style={styles.hint}>{t('analytics.bestSellersExplanation')}</Text>
+
+        <PeriodPicker
+          from={from}
+          to={to}
+          onChange={(value) => {
+            setFrom(value.from);
+            setTo(value.to);
+          }}
+        />
+
+        <PrimaryButton title={t('analytics.apply')} onPress={onApply} />
+
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {periodError ? <Text style={styles.error}>{periodError}</Text> : null}
+        {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
+
+        {!loading && lines.length === 0 ? (
+          <View style={styles.card}>
+            <Text style={styles.cardBody}>{t('analytics.empty')}</Text>
+          </View>
+        ) : null}
+
+        {lines.map((line, index) => (
+          <View key={line.variantId} style={styles.card}>
+            <Text style={styles.cardTitle}>
+              {index + 1}. {line.product}
+            </Text>
+            <Text style={styles.cardBody}>{line.variant}</Text>
+
+            <View style={styles.row}>
+              <Text style={styles.rowLabel}>{t('analytics.qtySold')}</Text>
+              <Text style={styles.rowValue}>{line.qtySold}</Text>
+            </View>
+
+            <View style={styles.row}>
+              <Text style={styles.rowLabel}>{t('analytics.revenue')}</Text>
+              <Text style={styles.rowValue}>{formatMoney(line.revenue, currency)}</Text>
+            </View>
+
+            <View style={styles.row}>
+              <Text style={styles.rowLabel}>{t('analytics.share')}</Text>
+              <Text style={styles.rowValue}>{(line.share * 100).toFixed(1)}%</Text>
+            </View>
+          </View>
+        ))}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  content: {
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  title: {
+    color: colors.text,
+    fontSize: 24,
+    fontWeight: '700',
+  },
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    gap: spacing.xs,
+  },
+  cardTitle: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  cardBody: {
+    color: colors.textMuted,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  rowLabel: {
+    color: colors.textMuted,
+    fontSize: 13,
+  },
+  rowValue: {
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'end',
+  },
+  hint: {
+    color: colors.textMuted,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  error: {
+    color: colors.danger,
+    fontSize: 13,
+  },
+});

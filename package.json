@@ -13,7 +13,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test supabase/functions/import-domain/_tests/ tests/",
+    "test": "node --test supabase/functions/import-domain/_tests/ supabase/functions/product-ideas/_tests/ tests/",
     "assets:icons": "node scripts/generate-icons.mjs",
     "postinstall": "node scripts/generate-icons.mjs",
     "licenses:check": "node scripts/check-licenses.mjs",

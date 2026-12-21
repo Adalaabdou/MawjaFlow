@@ -206,19 +206,20 @@ assets/images/           app icons (generated placeholders, not committed)
 
 ## Database (Supabase)
 
-The schema lives in `supabase/migrations/` as eight numbered files, so each one can be reviewed
+The schema lives in `supabase/migrations/` as nine numbered files, so each one can be reviewed
 before it is applied:
 
-| File                            | What it does                                                                                                                                                               |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `202612210001_types.sql`        | enums (`member_role`, `movement_type`, `tag_status`, `location_kind`), `updated_at` and business creator triggers                                                          |
-| `202612210002_businesses.sql`   | `businesses`, `business_members` (owner / staff)                                                                                                                           |
-| `202612210003_catalogue.sql`    | `products`, `variants` (size, colour, sku, cost, price), `locations`                                                                                                       |
-| `202612210004_stock.sql`        | `batches` (qty, expiry date), `tags` (uid, tag_url, variant, batch, status), `stock_movements` and the trigger that keeps the batch quantity in sync                       |
-| `202612210005_rls.sql`          | RLS helpers, policies on the eight tables, grants                                                                                                                          |
-| `202612210006_import.sql`       | the website of the business and its ownership confirmation, the archive flag of a product, the import jobs                                                                 |
-| `202612210007_tag_lock.sql`     | `tags.locked_at` and the trigger that refuses to change a locked sticker                                                                                                   |
-| `202612210008_stock_alerts.sql` | the low-stock threshold of a variant, the push tokens, the log of the alerts, and the two views of the dashboard (the stock with its sales speed, the batches that expire) |
+| File                             | What it does                                                                                                                                                               |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `202612210001_types.sql`         | enums (`member_role`, `movement_type`, `tag_status`, `location_kind`), `updated_at` and business creator triggers                                                          |
+| `202612210002_businesses.sql`    | `businesses`, `business_members` (owner / staff)                                                                                                                           |
+| `202612210003_catalogue.sql`     | `products`, `variants` (size, colour, sku, cost, price), `locations`                                                                                                       |
+| `202612210004_stock.sql`         | `batches` (qty, expiry date), `tags` (uid, tag_url, variant, batch, status), `stock_movements` and the trigger that keeps the batch quantity in sync                       |
+| `202612210005_rls.sql`           | RLS helpers, policies on the eight tables, grants                                                                                                                          |
+| `202612210006_import.sql`        | the website of the business and its ownership confirmation, the archive flag of a product, the import jobs                                                                 |
+| `202612210007_tag_lock.sql`      | `tags.locked_at` and the trigger that refuses to change a locked sticker                                                                                                   |
+| `202612210008_stock_alerts.sql`  | the low-stock threshold of a variant, the push tokens, the log of the alerts, and the two views of the dashboard (the stock with its sales speed, the batches that expire) |
+| `202612210009_product_ideas.sql` | the suggestions of the AI (`product_ideas`), and the two views of the analytics (`sales_movements`, `batch_last_movement`)                                                 |
 
 Apply them **after review**, in numeric order:
 
@@ -573,6 +574,130 @@ read in UTC, the same timezone the database uses.
 | 15  | The PDF of a report       | format "PDF", "Create the file"                     | a PDF with the title, the columns and the totals                    |
 | 16  | The spreadsheet in Excel  | open the `.xlsx` in Excel                           | the header is frozen, the totals are in bold, the cells are numbers |
 
+## The analytics
+
+The screen `app/analytics/index.tsx` opens five screens, all of them on the movements of the business:
+
+| Screen             | What it shows                                           |
+| ------------------ | ------------------------------------------------------- |
+| Margin per product | what each product left, and its margin rate             |
+| Best sellers       | the variants that sold the most pieces, and their share |
+| Dead stock         | the batches that did not move for N days (30, 60 or 90) |
+| Seasonal trends    | the sales month by month, and the season of the shop    |
+| Forecast           | what the variants will sell in the next seven days      |
+
+The numbers are computed by the app, in pure functions (`features/analytics/reports.ts`): the screen
+asks the database for the rows of the period and gives them to the functions, which only group, sort
+and add numbers. The words are added later, by the screen. Every day is read in **UTC**, so the
+numbers do not change with the time zone of the phone.
+
+**The margin** uses the **current** price and cost of the variant: the database does not keep the
+price of the day of a sale, so a sale of last year is computed with today's price. The screen says it.
+A product that sold nothing is left out: it has no margin to show.
+
+**The dead stock** is a batch that still has pieces and whose last movement is older than N days — a
+batch that never moved is dead too, and the screen shows how many days it has been waiting. The
+quantity still on the shelf is valued at its purchase cost, so the biggest dead batches come first.
+
+**The season** needs two years of history: a calendar month that appears once cannot show a season.
+The factor of a month is its average over the years divided by the average month of the whole
+history — a factor of two means the month sells twice as much as an average month. With less than
+two years the screen says that there is not enough history, and invents no factor.
+
+**The forecast** is simple, and the screen explains it in plain words: the average number of pieces
+sold per day over the last **28 days**, multiplied by the seasonal factor of the current month, times
+seven days. A variant that sold for less than 14 days is marked as "not enough history" and gets no
+forecast.
+
+A **count** movement is an absolute quantity, not a flow: it is left out of the totals, like a
+reception or an adjustment.
+
+### Manual test checklist
+
+| #   | Case                        | What to do                              | Expected                                                        |
+| --- | --------------------------- | --------------------------------------- | --------------------------------------------------------------- |
+| 1   | The margin of a product     | Analytics → Margin, a period with sales | one line per product sold: revenue, cost, margin                |
+| 2   | The margin rate             | a product sold at the price of its cost | a margin of 0 and a rate of 0 %                                 |
+| 3   | A product that sold nothing | the same period                         | it is not in the list                                           |
+| 4   | The best sellers            | Analytics → Best sellers                | the variants that sold the most, the most sold first            |
+| 5   | The share of a variant      | two variants, one sold twice as much    | the share of the first is about twice the share of the second   |
+| 6   | The dead stock              | Analytics → Dead stock, 30 days         | a batch that moved 40 days ago is listed, with its waiting days |
+| 7   | A batch that never moved    | the same screen                         | it is listed too, with "never moved"                            |
+| 8   | A batch with no pieces      | the same screen                         | it is not listed: there is nothing to sell                      |
+| 9   | The season                  | Analytics → Seasonal trends, 2 years    | one factor per month, the busy month above 1                    |
+| 10  | Not enough history          | a shop with one year of sales           | "not enough history", and no factor                             |
+| 11  | The forecast                | Analytics → Forecast                    | the average per day, the seasonal factor, the 7-day forecast    |
+| 12  | A young variant             | a variant that sold for 5 days          | marked as "not enough history"                                  |
+| 13  | The period                  | change the period of the screen         | the numbers follow the period                                   |
+| 14  | The language                | switch to Arabic                        | the screens are in Arabic, from right to left                   |
+
+## The AI product ideas
+
+The screen `app/ideas/index.tsx` asks a language model for the products the shop could add.
+
+The Edge Function `product-ideas`:
+
+- takes the **token of the signed in user**, never the service role key, so the Row Level Security of
+  the database decides what it reads and what it writes;
+- resolves the business **from the database**, never from the body of the request;
+- reads the sales of the last 90 days and the 90 days before, and sends the model **only the
+  categories and their counts**: no product name — the query does not even fetch it — no price, no
+  name of the business, no customer;
+- sends the **kinds of products** of the shop (its categories) as the niche;
+- asks the model for JSON only, and checks the shape of the answer before storing anything;
+- stores the suggestions in `product_ideas`, **never in the catalogue**;
+- accepts 3 requests per user and 10 per business per hour.
+
+The suggestions are **suggestions**: the screen says it, and only an owner can dismiss one. A
+dismissed suggestion is remembered and is sent back to the model as "already suggested", so it never
+comes back.
+
+The language of the app is sent with the request, so the model answers in the language the shopkeeper
+reads.
+
+### The secrets of the function
+
+The model is configured with the **secrets of the function**, never from the app:
+
+```bash
+supabase secrets set LLM_PROVIDER=openai-compatible
+supabase secrets set LLM_BASE_URL=https://your-provider.example/v1
+supabase secrets set LLM_MODEL=your-model-name
+supabase secrets set LLM_API_KEY=your-key
+```
+
+`openai-compatible` speaks the protocol of MiniMax, OpenAI and OpenRouter: the call goes to
+`<base>/chat/completions`. Without those secrets the function answers "not configured" and the app
+says the AI is not configured on this project — nothing else changes.
+
+### Deploying the function
+
+```bash
+supabase functions deploy product-ideas
+```
+
+The migration of the phase has to be applied **after review**, before the function can store a
+suggestion:
+
+```bash
+supabase db push
+```
+
+### Manual test checklist
+
+| #   | Case                       | What to do                                       | Expected                                                      |
+| --- | -------------------------- | ------------------------------------------------ | ------------------------------------------------------------- |
+| 1   | Ask for ideas              | Ideas → "Ask for new ideas"                      | the model answers, the suggestions appear with their reason   |
+| 2   | The notice                 | the same screen                                  | "these are suggestions" is on the screen                      |
+| 3   | Nothing is added           | after the suggestions                            | the catalogue is unchanged                                    |
+| 4   | The dismissal              | as owner, "Dismiss"                              | the suggestion disappears, and it never comes back            |
+| 5   | A member cannot dismiss    | sign in as a staff member                        | the Dismiss button is not there                               |
+| 6   | The rate limit             | ask for ideas four times in a row                | "too many requests, try again in an hour"                     |
+| 7   | The AI is not configured   | unset the secrets, then ask                      | "the AI is not configured on this project", nothing is stored |
+| 8   | The language               | switch to Arabic, then ask                       | the suggestions are in Arabic                                 |
+| 9   | The privacy                | read the request of the model in the logs        | categories and counts only: no product name, no price         |
+| 10  | A model that answers badly | answer the model with something that is not JSON | "the model did not answer correctly", nothing is stored       |
+
 ## Notes for this phase
 
 - **The barcode is written by the app.** The Code 128 encoder is in the app, with the patterns of the
@@ -659,6 +784,29 @@ read in UTC, the same timezone the database uses.
   keep both.
 - **Archive instead of delete.** A product that has a stock history cannot be deleted (the database
   refuses it), so the catalogue offers the archive, and the archived products are hidden by default.
+- **The margin uses today's price.** The database does not keep the price of the day of a sale, so
+  the margin of a sale of last year is computed with the price and the cost of today. The screen
+  says it.
+- **A count is not a flow.** A count movement is an absolute quantity, not a movement of stock: it is
+  left out of the totals of the analytics, like a reception or an adjustment.
+- **The season needs two years.** The factor of a calendar month is its average over the years of
+  the history; a month that appears once cannot show a season. Without two years the screen says
+  that there is not enough history, and invents no factor.
+- **The forecast is a moving average.** The average of the pieces sold per day over the last 28
+  days, times the seasonal factor of the current month, times seven days. The screen explains it in
+  plain words, and marks the variants with too little history.
+- **The days are read in UTC.** The day of a movement is the `YYYY-MM-DD` part of its date, so the
+  numbers of the analytics never change with the time zone of the phone.
+- **The analytics are computed by the app.** They are pure functions over the rows of the movements
+  (`features/analytics/reports.ts`): the screens ask the database for the rows and the functions only
+  group, sort and add numbers, so they can be tested without a database.
+- **The AI sends no product name.** The query of the movements of the function does not even fetch
+  the names: only the categories, their counts, their share and their trend reach the model.
+- **The AI only suggests.** The function writes in `product_ideas` and never in the catalogue. The
+  owner dismisses what they do not want, and a dismissed suggestion is sent back to the model as
+  "already suggested", so it never comes back.
+- **The key of the model stays on the server.** The secrets of the function hold the provider, the
+  base URL, the model and the key. The app never sees them, and the app never sends them.
 
 ### When a new build is needed
 
@@ -689,12 +837,11 @@ dependency, its license and why we use it is listed in
 `npm run licenses:check:bundle` builds the app bundle and proves that nothing outside the
 allowlist ships to the user.
 
-## Not built yet (Phase 6+)
+## Not built yet (Phase 7+)
 
 The stock locations (the batches exist, but no screen chooses a place yet), the product images
-(only their address is stored for now), the purchase orders, the profit analytics and the
-forecasting, the AI product ideas, a public page of the product that the QR code of a label could
-point to, and the PDF invoices.
+(only their address is stored for now), the purchase orders, a public page of the product that the QR
+code of a label could point to, and the PDF invoices.
 
 ## References
 

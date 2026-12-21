@@ -224,6 +224,20 @@ export default function HomeScreen() {
                 variant="secondary"
               />
             </View>
+            <View style={styles.actionSlot}>
+              <PrimaryButton
+                title={t('home.openAnalytics')}
+                onPress={() => router.push('/analytics/index')}
+                variant="secondary"
+              />
+            </View>
+            <View style={styles.actionSlot}>
+              <PrimaryButton
+                title={t('home.openIdeas')}
+                onPress={() => router.push('/ideas/index')}
+                variant="secondary"
+              />
+            </View>
           </View>
         </View>
 
