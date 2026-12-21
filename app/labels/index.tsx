@@ -17,6 +17,7 @@ import {
   type SheetGrid,
 } from '@/features/labels/sheet';
 import { fetchCatalogue, type Catalogue } from '@/features/products/queries';
+import { friendlyError } from '@/features/ui/errorMessage';
 import { PrimaryButton } from '@/features/ui/PrimaryButton';
 import { isRtlLanguage } from '@/i18n/languages';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -52,9 +53,9 @@ export default function LabelsScreen() {
     const loaded = await fetchCatalogue(client, businessId);
 
     setCatalogue(loaded.catalogue);
-    setError(loaded.error);
+    setError(friendlyError(loaded.error, t));
     setLoading(false);
-  }, [client, businessId]);
+  }, [client, businessId, t]);
 
   useEffect(() => {
     // The load is scheduled on the next tick, the effect itself never sets a state.
@@ -81,9 +82,9 @@ export default function LabelsScreen() {
       const result = await fetchLabelBatches(client, businessId, id);
 
       setBatches(result.rows);
-      setError(result.error);
+      setError(friendlyError(result.error, t));
     },
-    [businessId, client],
+    [businessId, client, t],
   );
 
   /** The product is changed: the variant and the batches are forgotten. */
@@ -229,7 +230,11 @@ export default function LabelsScreen() {
         <Text style={styles.title}>{t('labels.title')}</Text>
         <Text style={styles.hint}>{t('labels.hint')}</Text>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
         {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
 
         <View style={styles.card}>
@@ -308,6 +313,7 @@ export default function LabelsScreen() {
               <Pressable
                 onPress={() => changeGrid('columns', -1)}
                 accessibilityRole="button"
+                accessibilityLabel={`${t('labels.columns')} −`}
                 style={styles.stepperButton}
               >
                 <Text style={styles.stepperText}>−</Text>
@@ -316,6 +322,7 @@ export default function LabelsScreen() {
               <Pressable
                 onPress={() => changeGrid('columns', 1)}
                 accessibilityRole="button"
+                accessibilityLabel={`${t('labels.columns')} +`}
                 style={styles.stepperButton}
               >
                 <Text style={styles.stepperText}>+</Text>
@@ -329,6 +336,7 @@ export default function LabelsScreen() {
               <Pressable
                 onPress={() => changeGrid('rows', -1)}
                 accessibilityRole="button"
+                accessibilityLabel={`${t('labels.rows')} −`}
                 style={styles.stepperButton}
               >
                 <Text style={styles.stepperText}>−</Text>
@@ -337,6 +345,7 @@ export default function LabelsScreen() {
               <Pressable
                 onPress={() => changeGrid('rows', 1)}
                 accessibilityRole="button"
+                accessibilityLabel={`${t('labels.rows')} +`}
                 style={styles.stepperButton}
               >
                 <Text style={styles.stepperText}>+</Text>
@@ -352,6 +361,7 @@ export default function LabelsScreen() {
               value={quantity}
               onChangeText={setQuantity}
               keyboardType="number-pad"
+              accessibilityLabel={t('labels.quantity')}
               style={styles.input}
               placeholderTextColor={colors.textMuted}
             />
@@ -443,8 +453,9 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   stepperButton: {
-    width: 36,
-    height: 36,
+    // The target of a button has to be at least 44 points on a side.
+    width: 44,
+    height: 44,
     borderRadius: radius.sm,
     borderWidth: 1,
     borderColor: colors.border,

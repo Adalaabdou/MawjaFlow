@@ -8,14 +8,18 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { useBusiness } from '@/features/business/BusinessProvider';
 import { configureNotifications, registerPushToken } from '@/features/push/token';
 import { fetchCatalogue, type Catalogue } from '@/features/products/queries';
+import { partitionExpiring } from '@/features/stock/expiry';
 import {
   fetchExpiringBatches,
   fetchStockSummary,
   type ExpiringBatchRow,
   type VariantStockRow,
 } from '@/features/stock/queries';
+import { friendlyError } from '@/features/ui/errorMessage';
 import { PrimaryButton } from '@/features/ui/PrimaryButton';
 import { LanguageSwitcher } from '@/i18n/components/LanguageSwitcher';
+import { isRtlLanguage } from '@/i18n/languages';
+import { todayUtc } from '@/lib/dates';
 import { getMissingEnvKeys } from '@/lib/env';
 import { useSupabaseClient } from '@/lib/supabase';
 import { colors, radius, spacing } from '@/lib/theme';
@@ -35,7 +39,7 @@ interface AlertTile {
 
 /** The dashboard: the business, the alerts and the actions. */
 export default function HomeScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const { user, signOut } = useAuth();
   const { currentBusiness, currentRole } = useBusiness();
@@ -45,6 +49,7 @@ export default function HomeScreen() {
   const [stock, setStock] = useState<VariantStockRow[]>([]);
   const [batches, setBatches] = useState<ExpiringBatchRow[]>([]);
   const [pushOff, setPushOff] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const missingEnvKeys = getMissingEnvKeys();
   const businessId = currentBusiness?.id ?? null;
@@ -54,14 +59,22 @@ export default function HomeScreen() {
       return;
     }
 
-    const loaded = await fetchCatalogue(client, businessId);
-    const summary = await fetchStockSummary(client, businessId);
-    const expiring = await fetchExpiringBatches(client, businessId);
+    // The three questions are asked at the same time: the screen waits for the
+    // three of them anyway.
+    const [loaded, summary, expiring] = await Promise.all([
+      fetchCatalogue(client, businessId),
+      fetchStockSummary(client, businessId),
+      fetchExpiringBatches(client, businessId),
+    ]);
 
     setCatalogue(loaded.catalogue);
     setStock(summary.rows);
     setBatches(expiring.rows);
-  }, [businessId, client]);
+
+    // Without this the screen would show zeros, and the shopkeeper would think
+    // everything is fine while the phone is simply offline.
+    setError(friendlyError(summary.error ?? loaded.error ?? expiring.error, t));
+  }, [businessId, client, t]);
 
   useEffect(() => {
     // The load is scheduled on the next tick, the effect itself never sets a state.
@@ -104,8 +117,16 @@ export default function HomeScreen() {
 
   const lowStock = stock.filter((row) => row.is_low_stock).length;
   const toOrder = stock.filter((row) => row.needs_reorder).length;
-  const expiringSoon = batches.filter((row) => row.status === 'expiring_soon').length;
-  const expired = batches.filter((row) => row.status === 'expired').length;
+
+  // The rule of the expiry is the one of the app, so the numbers of the
+  // dashboard and the ones of the expiry screen always agree.
+  const expiring = partitionExpiring(batches, todayUtc());
+  const expiringSoon = expiring.expiringSoon.length;
+  const expired = expiring.expired.length;
+
+  // The chevron points to the end of the line: it follows the direction of the
+  // language.
+  const chevron = isRtlLanguage(i18n.language) ? '‹' : '›';
 
   const tiles: AlertTile[] = [
     { labelKey: 'dashboard.tiles.lowStock', value: lowStock, route: '/stock/reorder' },
@@ -161,6 +182,14 @@ export default function HomeScreen() {
           ))}
         </View>
 
+        {error ? (
+          <View style={styles.card}>
+            <Text style={styles.warningText} accessibilityLiveRegion="polite">
+              {error}
+            </Text>
+          </View>
+        ) : null}
+
         {topSuggestions.length > 0 ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>{t('dashboard.toOrder')}</Text>
@@ -175,7 +204,7 @@ export default function HomeScreen() {
                       {row.suggested_qty}
                     </Text>
                   </View>
-                  <Text style={styles.chevron}>›</Text>
+                  <Text style={styles.chevron}>{chevron}</Text>
                 </Pressable>
               </Link>
             ))}

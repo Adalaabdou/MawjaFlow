@@ -89,6 +89,7 @@ const fr: Translation = {
     variants: 'Variantes',
     addVariant: 'Ajouter une variante',
     removeVariant: 'Supprimer la variante',
+    barcode: 'Code-barres',
     save: 'Enregistrer',
     saved: 'Enregistré',
     archive: 'Archiver',
@@ -177,6 +178,8 @@ const fr: Translation = {
     unsupported: "Cet appareil n'a pas de matériel NFC",
     disabled: 'Matériel NFC détecté, mais NFC est désactivé',
     error: "Impossible de lire l'état NFC",
+    errorDetail:
+      "Le NFC de ce téléphone n'a pas pu être vérifié. Fermez l'application et réessayez.",
     checkAgain: 'Vérifier à nouveau',
     androidNote: 'Sur Android, activez NFC dans les réglages rapides si elle est désactivée.',
     iosNote:
@@ -605,6 +608,10 @@ const fr: Translation = {
     signOut: 'Se déconnecter',
     back: 'Retour',
     cancel: 'Annuler',
+    errors: {
+      network: 'Le téléphone n’a pas pu joindre le serveur. Vérifiez la connexion et réessayez.',
+      generic: 'Une erreur est survenue. Réessayez.',
+    },
   },
 };
 

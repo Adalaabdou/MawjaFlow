@@ -88,6 +88,7 @@ const ar: Translation = {
     variants: 'الخيارات',
     addVariant: 'إضافة خيار',
     removeVariant: 'حذف الخيار',
+    barcode: 'الباركود',
     save: 'حفظ',
     saved: 'تم الحفظ',
     archive: 'أرشفة',
@@ -174,6 +175,7 @@ const ar: Translation = {
     unsupported: 'لا يوجد عتاد NFC في هذا الجهاز',
     disabled: 'تم العثور على عتاد NFC لكن NFC مُعطّل',
     error: 'تعذّر قراءة حالة NFC',
+    errorDetail: 'تعذّر التحقّق من NFC في هذا الهاتف. أغلق التطبيق وأعد المحاولة.',
     checkAgain: 'إعادة الفحص',
     androidNote: 'على أندرويد، فعّل NFC من الإعدادات السريعة إذا كان مُعطّلاً.',
     iosNote: 'على آيفون، يعمل NFC في الخلفية؛ أما كتابة الملصق فتحتاج جلسة نشطة.',
@@ -589,6 +591,10 @@ const ar: Translation = {
     signOut: 'تسجيل الخروج',
     back: 'رجوع',
     cancel: 'إلغاء',
+    errors: {
+      network: 'تعذّر على الهاتف الاتصال بالخادم. تحقّق من الاتصال وأعد المحاولة.',
+      generic: 'حدث خطأ ما. أعد المحاولة.',
+    },
   },
 };
 

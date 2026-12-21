@@ -136,7 +136,11 @@ export default function NewProductScreen() {
           </View>
         </View>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
 
         <PrimaryButton title={t('products.save')} onPress={() => void onSave()} loading={busy} />
         <PrimaryButton

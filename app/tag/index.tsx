@@ -33,8 +33,10 @@ import {
   reserveTag,
   type TagRow,
 } from '@/features/tags/queries';
+import { friendlyError } from '@/features/ui/errorMessage';
 import { PrimaryButton } from '@/features/ui/PrimaryButton';
 import { TextField } from '@/features/ui/TextField';
+import { isRtlLanguage } from '@/i18n/languages';
 import { env } from '@/lib/env';
 import { buildTagUrl, createShortId } from '@/lib/tag-id';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -80,7 +82,7 @@ const monoStyle: TextStyle = {
 
 /** Tagging screen: the sticker is read before it is written. */
 export default function TagScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const client = useSupabaseClient();
   const { user } = useAuth();
@@ -115,7 +117,11 @@ export default function TagScreen() {
     const loaded = await fetchCatalogue(client, businessId);
 
     setCatalogue(loaded.catalogue);
-  }, [client, businessId]);
+
+    // Without this the screen shows an empty list with no word: the user cannot
+    // tell an empty catalogue from a failed read.
+    setError(friendlyError(loaded.error, t));
+  }, [client, businessId, t]);
 
   useEffect(() => {
     // The load is scheduled on the next tick, the effect itself never sets a state.
@@ -397,7 +403,11 @@ export default function TagScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>{t('tag.title')}</Text>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
 
         {step === 'product' ? (
           <View style={styles.section}>
@@ -433,7 +443,7 @@ export default function TagScreen() {
                       <Text style={styles.rowSubtitle}>{entry.category}</Text>
                     ) : null}
                   </View>
-                  <Text style={styles.chevron}>›</Text>
+                  <Text style={styles.chevron}>{isRtlLanguage(i18n.language) ? '‹' : '›'}</Text>
                 </Pressable>
               ))
             )}
@@ -471,7 +481,7 @@ export default function TagScreen() {
                     </Text>
                     {entry.sku ? <Text style={styles.rowSubtitle}>{entry.sku}</Text> : null}
                   </View>
-                  <Text style={styles.chevron}>›</Text>
+                  <Text style={styles.chevron}>{isRtlLanguage(i18n.language) ? '‹' : '›'}</Text>
                 </Pressable>
               ))
             )}

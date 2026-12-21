@@ -12,8 +12,10 @@ import { fetchCatalogue, type Catalogue } from '@/features/products/queries';
 import { fetchBatches, fetchTagCountsByBatch, recordMovement } from '@/features/stock/queries';
 import { tagErrorKey } from '@/features/tags/errorKeys';
 import { findTagByUid } from '@/features/tags/queries';
+import { friendlyError } from '@/features/ui/errorMessage';
 import { PrimaryButton } from '@/features/ui/PrimaryButton';
 import { TextField } from '@/features/ui/TextField';
+import { isRtlLanguage } from '@/i18n/languages';
 import { useSupabaseClient } from '@/lib/supabase';
 import { colors, radius, spacing } from '@/lib/theme';
 
@@ -39,7 +41,7 @@ interface StocktakeLine {
 
 /** Quick stocktake: scan many stickers, then see the differences. */
 export default function StocktakeScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const client = useSupabaseClient();
   const { user } = useAuth();
@@ -67,11 +69,19 @@ export default function StocktakeScreen() {
       return;
     }
 
-    const loaded = await fetchCatalogue(client, businessId);
-    const tagCounts = await fetchTagCountsByBatch(client, businessId);
+    // The catalogue and the stickers of the business are asked at the same
+    // time: the screen waits for the two of them anyway.
+    const [loaded, tagCounts] = await Promise.all([
+      fetchCatalogue(client, businessId),
+      fetchTagCountsByBatch(client, businessId),
+    ]);
 
     setCatalogue(loaded.catalogue);
     setExpected(tagCounts.counts);
+
+    // Without this the screen shows an empty list with no word: the user cannot
+    // tell an empty business from a failed read.
+    setError(friendlyError(loaded.error ?? tagCounts.error, t));
 
     const batchIds = Object.keys(tagCounts.counts);
 
@@ -85,7 +95,7 @@ export default function StocktakeScreen() {
 
       setBatches(map);
     }
-  }, [client, businessId]);
+  }, [client, businessId, t]);
 
   useEffect(() => {
     // The load is scheduled on the next tick, the effect itself never sets a state.
@@ -250,7 +260,11 @@ export default function StocktakeScreen() {
         <Text style={styles.title}>{t('stocktake.title')}</Text>
         <Text style={styles.hint}>{t('stocktake.hint')}</Text>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
 
         <View style={styles.card}>
@@ -326,9 +340,11 @@ export default function StocktakeScreen() {
             <Pressable
               onPress={() => setShowMissing((previous) => !previous)}
               accessibilityRole="button"
+              accessibilityLabel={t('stocktake.missingTitle', { count: lines.missing.length })}
+              accessibilityState={{ expanded: showMissing }}
             >
               <Text style={styles.sectionTitle}>
-                {showMissing ? '▾' : '▸'}{' '}
+                {showMissing ? '▾' : isRtlLanguage(i18n.language) ? '◂' : '▸'}{' '}
                 {t('stocktake.missingTitle', { count: lines.missing.length })}
               </Text>
             </Pressable>

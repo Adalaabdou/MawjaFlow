@@ -1,11 +1,11 @@
 import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBusiness } from '@/features/business/BusinessProvider';
-import { daysAgoUtc, todayUtc } from '@/features/analytics/dates';
+import { daysAgoUtc, todayUtc } from '@/lib/dates';
 import {
   computeBestSellers,
   computeDeadStock,
@@ -115,7 +115,11 @@ export default function AnalyticsScreen() {
         <Text style={styles.title}>{t('analytics.title')}</Text>
         <Text style={styles.hint}>{t('analytics.hint')}</Text>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
         {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
 
         {cards.map((card) => (
@@ -124,13 +128,13 @@ export default function AnalyticsScreen() {
             <Text style={styles.cardHint}>{card.hint}</Text>
             <Text style={styles.cardValue}>{card.value}</Text>
 
-            <Text
-              style={styles.link}
+            <Pressable
               onPress={() => router.push(card.route as never)}
               accessibilityRole="link"
+              style={styles.link}
             >
-              {t('analytics.open')}
-            </Text>
+              <Text style={styles.linkText}>{t('analytics.open')}</Text>
+            </Pressable>
           </View>
         ))}
       </ScrollView>
@@ -177,10 +181,15 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   link: {
+    // The target of a link has to be at least 44 points high.
+    minHeight: 44,
+    justifyContent: 'center',
+    marginTop: spacing.xs,
+  },
+  linkText: {
     color: colors.primary,
     fontSize: 14,
     fontWeight: '600',
-    marginTop: spacing.xs,
   },
   hint: {
     color: colors.textMuted,

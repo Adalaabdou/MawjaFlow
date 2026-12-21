@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, radius, spacing } from '@/lib/theme';
 
@@ -19,6 +19,8 @@ export function PrimaryButton({ title, onPress, loading, disabled, variant = 'pr
       onPress={onPress}
       disabled={isDisabled}
       accessibilityRole="button"
+      // The title is the name of the button, even when the spinner is shown.
+      accessibilityLabel={title}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       style={[
         styles.button,
@@ -27,7 +29,14 @@ export function PrimaryButton({ title, onPress, loading, disabled, variant = 'pr
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={isPrimary ? colors.onPrimary : colors.text} />
+        // The title stays visible while the button waits: the user knows what
+        // he asked for.
+        <View style={styles.loadingRow}>
+          <ActivityIndicator color={isPrimary ? colors.onPrimary : colors.text} />
+          <Text style={[styles.title, isPrimary ? styles.titlePrimary : styles.titleSecondary]}>
+            {title}
+          </Text>
+        </View>
       ) : (
         <Text style={[styles.title, isPrimary ? styles.titlePrimary : styles.titleSecondary]}>
           {title}
@@ -60,6 +69,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 15,
     fontWeight: '600',
+  },
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   titlePrimary: {
     color: colors.onPrimary,

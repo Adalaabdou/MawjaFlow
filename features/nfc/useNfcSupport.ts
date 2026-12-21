@@ -44,6 +44,10 @@ async function readNfcState(): Promise<NfcSupportState> {
       error: null,
     };
   } catch (error) {
+    // The message of the native module is for the logs, not for the screen: the
+    // user reads the translated sentence of the card.
+    console.warn('[MawjaFlow] the NFC state could not be read:', error);
+
     return {
       status: 'error',
       isSupported: null,

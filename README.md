@@ -123,6 +123,13 @@ app/                     expo-router screens (file based routing)
   stock/expiry.tsx       the batches that expire, the oldest first
   labels/index.tsx       the labels of a variant, printed on the label paper
   exports/index.tsx      the exports of the accountant: .xlsx or PDF
+  analytics/index.tsx    the five analytics: margin, best sellers, dead stock, season, forecast
+  analytics/margin.tsx   the margin of every product of a period
+  analytics/best-sellers.tsx  the variants that sold the most pieces
+  analytics/dead-stock.tsx    the batches that did not move for N days
+  analytics/seasonality.tsx   the sales month by month, and the season of the shop
+  analytics/forecast.tsx      what the variants will sell in the next seven days
+  ideas/index.tsx        the product ideas of the AI, and the dismissal
 features/
   auth/AuthProvider.tsx     Supabase session, sign in / sign up / sign out
   business/BusinessProvider.tsx  businesses of the user, current business, role
@@ -142,8 +149,19 @@ features/
     errorKeys.ts         the error codes of the NFC session and of the database
   stock/
     movements.ts         the rules of the four movements, in pure code
+    math.ts              the maths of the stock: the effect of a movement, the negative stock
+    expiry.ts            the rule of the expiry of a batch, in pure code
     queries.ts           the movements, the thresholds and the views of the alerts
     errorKeys.ts         the translation keys of the stock screens
+  analytics/
+    reports.ts           the computations of the five screens, in pure code
+    queries.ts           the rows of the movements, of the catalogue and of the batches
+    data.ts              turns the rows into the data of the screens
+    useAnalytics.ts      the hook that reads the data of the screens
+  ideas/
+    api.ts               calls the Edge Function of the suggestions
+    queries.ts           read and dismiss the suggestions of the business
+    errorKeys.ts         the error codes of the function and their translation
   labels/
     barcode.ts           the Code 128 encoder, with the patterns of the standard
     qr.ts                the QR code of a label
@@ -164,7 +182,7 @@ features/
     print.ts             printing a page, writing it as a PDF
     share.ts             writing a file and sharing it
   push/token.ts         registers the push token of the phone
-  ui/                    TextField, PrimaryButton
+  ui/                    TextField, PrimaryButton, PeriodPicker, errorMessage
 lib/
   env.ts                 EXPO_PUBLIC_* configuration with validation
   supabase.ts            lazily created Supabase client (AsyncStorage sessions)
@@ -174,6 +192,7 @@ lib/
   theme.ts               colors, spacing, radius
   html.ts                escaping of the HTML, formatting of the numbers
   money.ts               the currency of the business and its decimals
+  dates.ts               the days of the app, read in UTC
   app-reload.ts          reload used after a layout direction change
 i18n/
   index.ts               i18next init
@@ -198,8 +217,18 @@ supabase/
     deno.json            the import map of the function (npm:@supabase/supabase-js)
     _shared/             the pure modules: the alerts and the push client
     _tests/              unit tests of the alerts and of the push client (no network)
-tests/                  unit tests of the app: short id, identifier, errors, NFC rules
-docs/er-diagram.md       text ER diagram and the tenant isolation rules
+  functions/product-ideas/
+    index.ts             the Edge Function: auth, business, rate limit, the model
+    deno.json            the import map of the function (npm:zod, npm:@supabase/supabase-js)
+    _shared/             the pure modules: the patterns, the model client, the answer
+    _tests/              unit tests of the patterns and of the suggestions (no network)
+tests/                  unit tests of the app: short id, identifier, errors, NFC rules,
+                        stock maths, expiry, overwrite warning, RLS policies
+docs/
+  er-diagram.md          text ER diagram and the tenant isolation rules
+  DEPLOYMENT.md          how to put the app in the hands of a shop (EAS, Supabase, stores)
+  PRIVACY.md             the outline of the privacy policy
+  QUALITY_REVIEW.md      the audit of the screens: RTL, errors, accessibility, performance
 scripts/generate-icons.mjs  regenerates the placeholder app icons
 assets/images/           app icons (generated placeholders, not committed)
 ```
@@ -698,6 +727,88 @@ supabase db push
 | 9   | The privacy                | read the request of the model in the logs        | categories and counts only: no product name, no price         |
 | 10  | A model that answers badly | answer the model with something that is not JSON | "the model did not answer correctly", nothing is stored       |
 
+## The tests and the quality of the app
+
+Phase 7 is the phase of the proof: the critical paths are tested, and every screen is reviewed on
+five axes — right-to-left, error and offline states, accessibility, performance, and the printed
+HTML.
+
+### The tests of the critical logic
+
+| What                  | Where                                                      | What it proves                                                                                                                                       |
+| --------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The overwrite warning | `features/tags/decision.ts`, `tests/tag-overwrite.test.ts` | a sticker that holds something, or that is already linked, asks for a confirmation before the content is replaced; a locked sticker is never written |
+| The stock maths       | `features/stock/math.ts`, `tests/stock-math.test.ts`       | the effect of a movement on the stock, the quantity of a batch after a movement, and the refusal of a sale that would empty the batch below zero     |
+| The expiry            | `features/stock/expiry.ts`, `tests/expiry.test.ts`         | the rule of the expiry — the same as the one of the SQL view: expired, expiring within thirty days, and the rest                                     |
+| The tenant isolation  | `supabase/tests/rls_isolation_test.sql` (pgTAP)            | a member of business A cannot read, write or dismiss anything of business B, and a staff member cannot dismiss a suggestion                          |
+| The policies          | `tests/rls-policies.test.ts`                               | every tenant table has its Row Level Security, and no policy is open to `anon` or to `public`                                                        |
+
+The last one is a guard on the **text** of the migrations: the real proof is the pgTAP file, which
+runs on a real database (`supabase test db`).
+
+### What the review found
+
+The whole report is in [docs/QUALITY_REVIEW.md](./docs/QUALITY_REVIEW.md) (54 findings). What was
+fixed in this phase:
+
+- **a write that failed was reported as a success** — the import and the product screen threw away
+  the result of the write: the counter went up and the screen said "Saved" while nothing was saved.
+  The result is checked now, and the counter is the number of products that were really written;
+- **the technical messages reached the user** — ten screens showed the message of the database or of
+  the network as it is. They show a translated sentence now: "the phone could not reach the server",
+  or "something went wrong";
+- **the dashboard said nothing when it failed** — a failed read left the numbers at zero, so the
+  shopkeeper thought everything was fine while the phone was offline;
+- **the chevrons pointed at nothing in Arabic** — the arrow of the rows and the triangle of the
+  stocktake follow the direction of the language now;
+- **the touch targets were too small** — the stepper of the labels, the check box of the review and
+  the links of the cards reach 44 points now, and every control announces what it does;
+- **the lists were mounted all at once** — the lists that grow with the shop are `FlatList`s now:
+  only the visible rows are built;
+- **the screen of a product read the whole catalogue** — it reads the product it shows and its
+  variants now.
+
+### The builds
+
+The EAS configuration is in `eas.json`: a development build, a preview build (internal, an APK on
+Android) and a production build (signed for the stores, the build number goes up by itself).
+
+```bash
+npx eas-cli@latest login
+npx eas-cli@latest build --platform android --profile preview
+npx eas-cli@latest build --platform ios --profile preview
+npx eas-cli@latest build --platform all --profile production
+```
+
+The steps, the secrets, the channels of the updates and the way back are in
+[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md).
+
+### The privacy policy
+
+The outline is in [docs/PRIVACY.md](./docs/PRIVACY.md): what the app collects, what it never
+collects, the third parties (Supabase, Expo, the provider of the language model), and what exactly
+the "AI product ideas" sends to the model. The parts that depend on the owner are marked with ⬜.
+
+### Manual test checklist
+
+| #   | Case                        | What to do                                    | Expected                                                                  |
+| --- | --------------------------- | --------------------------------------------- | ------------------------------------------------------------------------- |
+| 1   | The overwrite warning       | scan a sticker that already holds a URL       | the screen asks to confirm before the content is replaced                 |
+| 2   | A locked sticker            | scan a sticker that was locked                | "this sticker is locked", nothing is written                              |
+| 3   | The stock maths             | sell 100 pieces of a batch that holds 3       | refused before the request: "this movement would make the stock negative" |
+| 4   | A sale that empties a batch | sell exactly the quantity of the batch        | accepted, the batch is empty                                              |
+| 5   | The expiry                  | a batch that expired yesterday                | in the "expired" group, with the number of days                           |
+| 6   | The expiry in Arabic        | the same screen in Arabic                     | the two groups, the same numbers                                          |
+| 7   | The rules of the expiry     | a batch that expires in 31 days               | it is not in the "expiring soon" group                                    |
+| 8   | A write that fails          | import a catalogue, then cut the connection   | the screen says what went wrong, the counter is the truth                 |
+| 9   | The phone is offline        | turn the data off, then open the dashboard    | "the phone could not reach the server", and no false zero                 |
+| 10  | A technical message         | the same, in a screen that reads the database | no English message reaches the user                                       |
+| 11  | The touch targets           | the stepper of the labels, with a big font    | the target is 44 points, the text is not cut                              |
+| 12  | The screen reader           | turn on the screen reader                     | every button and every field announces its name                           |
+| 13  | The chevrons                | the dashboard in Arabic                       | the arrow points to the left                                              |
+| 14  | A long list                 | a business with 300 products, the analytics   | the list scrolls smoothly, only the visible rows are built                |
+| 15  | The screen of a product     | open a product of a big business              | it opens at once: only that product is read                               |
+
 ## Notes for this phase
 
 - **The barcode is written by the app.** The Code 128 encoder is in the app, with the patterns of the
@@ -807,6 +918,19 @@ supabase db push
   "already suggested", so it never comes back.
 - **The key of the model stays on the server.** The secrets of the function hold the provider, the
   base URL, the model and the key. The app never sees them, and the app never sends them.
+- **The tests of the critical logic.** The overwrite warning, the stock maths, the expiry and the
+  tenant isolation are tested: they are the rules that cost money when they are wrong.
+- **The screens are reviewed, not only written.** Every screen was read on five axes (right-to-left,
+  errors and offline states, accessibility, performance, printed HTML). The report and the list of
+  what is left are in `docs/QUALITY_REVIEW.md`.
+- **The user never reads a technical message.** The messages of the database and of the network are
+  translated into a sentence the shopkeeper can act on. The detail stays in the logs.
+- **A failed write is never a success.** Every write checks its result: the counter of the import
+  is the number of products that were really written.
+- **The lists that grow are `FlatList`s.** A shop with hundreds of products does not mount every
+  row at once.
+- **The direction follows the language.** The arrows and the triangles follow the direction of the
+  app, like the layout does.
 
 ### When a new build is needed
 
@@ -825,6 +949,10 @@ eas build --profile development --platform android   # or: npx expo run:android
 > **Phase 5 changed `app.json`**: the config plugin of `expo-sharing` was added (the file provider
 > that Android needs to share a file with another application). The printing and the sharing need a
 > **new development build** too.
+>
+> **Phase 7 changed `app.json`**: the `runtimeVersion` (the version of the JavaScript that the
+> updates of `expo-updates` may replace), the `buildNumber` and the `versionCode` were added. A
+> release build carries them; the JavaScript itself still only needs a Metro reload.
 
 A language switch reloads the app at runtime: expo-updates on an EAS build, the dev client
 reload in a local development build (expo-updates is disabled there).
@@ -837,11 +965,12 @@ dependency, its license and why we use it is listed in
 `npm run licenses:check:bundle` builds the app bundle and proves that nothing outside the
 allowlist ships to the user.
 
-## Not built yet (Phase 7+)
+## Not built yet (Phase 8+)
 
-The stock locations (the batches exist, but no screen chooses a place yet), the product images
-(only their address is stored for now), the purchase orders, a public page of the product that the QR
-code of a label could point to, and the PDF invoices.
+The **offline queue** and the synchronisation of the scans: a scan made without a connection is lost
+today, and the app says so. The stock locations (the batches exist, but no screen chooses a place
+yet), the product images (only their address is stored for now), the purchase orders, a public page
+of the product that the QR code of a label could point to, and the PDF invoices.
 
 ## References
 

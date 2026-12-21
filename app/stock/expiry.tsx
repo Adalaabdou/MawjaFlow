@@ -1,15 +1,24 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBusiness } from '@/features/business/BusinessProvider';
 import { fetchCatalogue, type Catalogue } from '@/features/products/queries';
+import { expiryStatus, partitionExpiring } from '@/features/stock/expiry';
 import { fetchExpiringBatches, type ExpiringBatchRow } from '@/features/stock/queries';
+import { friendlyError } from '@/features/ui/errorMessage';
 import { PrimaryButton } from '@/features/ui/PrimaryButton';
+import { todayUtc } from '@/lib/dates';
 import { useSupabaseClient } from '@/lib/supabase';
 import { colors, radius, spacing } from '@/lib/theme';
+
+/** One group of batches: the expired ones, or the ones that expire soon. */
+interface ExpirySection {
+  title: string;
+  data: ExpiringBatchRow[];
+}
 
 /** The batches that expire: the expired ones first, then the ones that expire soon. */
 export default function ExpiryScreen() {
@@ -33,14 +42,18 @@ export default function ExpiryScreen() {
 
     setLoading(true);
 
-    const loaded = await fetchCatalogue(client, businessId);
-    const batches = await fetchExpiringBatches(client, businessId);
+    // The catalogue and the batches are asked at the same time: the screen
+    // waits for the two of them anyway.
+    const [loaded, batches] = await Promise.all([
+      fetchCatalogue(client, businessId),
+      fetchExpiringBatches(client, businessId),
+    ]);
 
     setCatalogue(loaded.catalogue);
     setRows(batches.rows);
-    setError(batches.error);
+    setError(friendlyError(batches.error, t));
     setLoading(false);
-  }, [client, businessId]);
+  }, [client, businessId, t]);
 
   useEffect(() => {
     // The load is scheduled on the next tick, the effect itself never sets a state.
@@ -65,70 +78,110 @@ export default function ExpiryScreen() {
     [catalogue],
   );
 
-  const expired = useMemo(() => rows.filter((row) => row.status === 'expired'), [rows]);
-  const expiring = useMemo(() => rows.filter((row) => row.status === 'expiring_soon'), [rows]);
+  // The rule of the expiry is computed by the app, so the screen and the
+  // database always tell the same story.
+  const today = todayUtc();
 
-  const renderBatch = (row: ExpiringBatchRow) => (
-    <View key={row.batch_id} style={styles.card}>
-      <Text style={styles.cardTitle}>{productNameOf(row.variant_id)}</Text>
-      {row.lot_code ? (
-        <Text style={styles.cardBody}>
-          {t('stock.lot')}: {row.lot_code}
-        </Text>
-      ) : null}
-      <Text style={styles.cardBody}>
-        {t('stock.expiry')}: {row.expiry_date}
-      </Text>
-      <Text style={styles.cardBody}>
-        {t('stock.currentQty')}: {row.qty}
-      </Text>
-      <Text style={row.status === 'expired' ? styles.danger : styles.warning}>
-        {row.status === 'expired'
-          ? t('expiry.expired', { days: Math.abs(row.days_left) })
-          : t('expiry.inDays', { days: row.days_left })}
-      </Text>
-    </View>
+  const groups = useMemo(() => partitionExpiring(rows, today), [rows, today]);
+
+  /** The two groups of the screen: a group without a batch does not show. */
+  const sections = useMemo<ExpirySection[]>(() => {
+    const list: ExpirySection[] = [];
+
+    if (groups.expired.length > 0) {
+      list.push({
+        title: t('expiry.expiredTitle', { count: groups.expired.length }),
+        data: groups.expired,
+      });
+    }
+
+    if (groups.expiringSoon.length > 0) {
+      list.push({
+        title: t('expiry.soonTitle', { count: groups.expiringSoon.length }),
+        data: groups.expiringSoon,
+      });
+    }
+
+    return list;
+  }, [groups, t]);
+
+  /** One batch: the card of a group. */
+  const renderBatch = useCallback(
+    ({ item: row }: { item: ExpiringBatchRow }) => {
+      const state = expiryStatus(row.expiry_date, today);
+
+      return (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>{productNameOf(row.variant_id)}</Text>
+          {row.lot_code ? (
+            <Text style={styles.cardBody}>
+              {t('stock.lot')}: {row.lot_code}
+            </Text>
+          ) : null}
+          <Text style={styles.cardBody}>
+            {t('stock.expiry')}: {row.expiry_date}
+          </Text>
+          <Text style={styles.cardBody}>
+            {t('stock.currentQty')}: {row.qty}
+          </Text>
+          <Text style={state.status === 'expired' ? styles.danger : styles.warning}>
+            {state.status === 'expired'
+              ? t('expiry.expired', { days: Math.abs(state.daysLeft) })
+              : t('expiry.inDays', { days: state.daysLeft })}
+          </Text>
+        </View>
+      );
+    },
+    [productNameOf, t, today],
+  );
+
+  /** The title of a group, with the number of batches it holds. */
+  const renderSectionHeader = useCallback(
+    ({ section }: { section: ExpirySection }) => (
+      <Text style={styles.sectionTitle}>{section.title}</Text>
+    ),
+    [],
   );
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>{t('expiry.title')}</Text>
-        <Text style={styles.hint}>{t('expiry.hint')}</Text>
+      {/* The list is a SectionList: the two groups of batches are the two
+          sections, and a shop with hundreds of batches does not mount every
+          card at once. */}
+      <SectionList<ExpiringBatchRow, ExpirySection>
+        sections={sections}
+        keyExtractor={(row) => row.batch_id}
+        renderItem={renderBatch}
+        renderSectionHeader={renderSectionHeader}
+        contentContainerStyle={styles.content}
+        stickySectionHeadersEnabled={false}
+        ListHeaderComponent={
+          <>
+            <Text style={styles.title}>{t('expiry.title')}</Text>
+            <Text style={styles.hint}>{t('expiry.hint')}</Text>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
+            {error ? (
+              <Text style={styles.error} accessibilityLiveRegion="polite">
+                {error}
+              </Text>
+            ) : null}
+            {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
 
-        {!loading && rows.length === 0 ? (
-          <View style={styles.card}>
-            <Text style={styles.cardBody}>{t('expiry.empty')}</Text>
-          </View>
-        ) : null}
-
-        {expired.length > 0 ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>
-              {t('expiry.expiredTitle', { count: expired.length })}
-            </Text>
-            {expired.map(renderBatch)}
-          </View>
-        ) : null}
-
-        {expiring.length > 0 ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>
-              {t('expiry.soonTitle', { count: expiring.length })}
-            </Text>
-            {expiring.map(renderBatch)}
-          </View>
-        ) : null}
-
-        <PrimaryButton
-          title={t('expiry.openReorder')}
-          onPress={() => router.push('/stock/reorder')}
-          variant="secondary"
-        />
-      </ScrollView>
+            {!loading && rows.length === 0 ? (
+              <View style={styles.card}>
+                <Text style={styles.cardBody}>{t('expiry.empty')}</Text>
+              </View>
+            ) : null}
+          </>
+        }
+        ListFooterComponent={
+          <PrimaryButton
+            title={t('expiry.openReorder')}
+            onPress={() => router.push('/stock/reorder')}
+            variant="secondary"
+          />
+        }
+      />
     </SafeAreaView>
   );
 }
@@ -146,9 +199,6 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 24,
     fontWeight: '700',
-  },
-  section: {
-    gap: spacing.md,
   },
   sectionTitle: {
     color: colors.text,

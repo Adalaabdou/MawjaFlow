@@ -16,6 +16,7 @@ import {
   stockQuantityHintKey,
 } from '@/features/stock/errorKeys';
 import { checkMovement, MOVEMENT_TYPES } from '@/features/stock/movements';
+import { checkStock } from '@/features/stock/math';
 import {
   fetchStockSummary,
   recordMovement,
@@ -24,6 +25,7 @@ import {
 } from '@/features/stock/queries';
 import { tagErrorKey } from '@/features/tags/errorKeys';
 import { findBatch, findTagByUid, type TagRow } from '@/features/tags/queries';
+import { friendlyError } from '@/features/ui/errorMessage';
 import { PrimaryButton } from '@/features/ui/PrimaryButton';
 import { TextField } from '@/features/ui/TextField';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -62,12 +64,20 @@ export default function StockScreen() {
       return;
     }
 
-    const loaded = await fetchCatalogue(client, businessId);
-    const summary = await fetchStockSummary(client, businessId);
+    // The catalogue and the summary are asked at the same time: the screen
+    // waits for the two of them anyway.
+    const [loaded, summary] = await Promise.all([
+      fetchCatalogue(client, businessId),
+      fetchStockSummary(client, businessId),
+    ]);
 
     setCatalogue(loaded.catalogue);
     setStock(summary.rows);
-  }, [client, businessId]);
+
+    // Without this the screen would show an empty list with no word: the user
+    // cannot tell an empty stock from a failed read.
+    setError(friendlyError(summary.error ?? loaded.error, t));
+  }, [client, businessId, t]);
 
   useEffect(() => {
     // The load is scheduled on the next tick, the effect itself never sets a state.
@@ -168,6 +178,20 @@ export default function StockScreen() {
       return;
     }
 
+    // The stock of the batch is checked before the request: the database
+    // refuses a sale that would empty the batch below zero, but the user
+    // deserves the message without the round trip.
+    const currentQty = batch?.qty;
+
+    if (currentQty !== null && currentQty !== undefined) {
+      const stock = checkStock(currentQty, operation, check.qty);
+
+      if (!stock.ok) {
+        setError(t('stock.errors.negative'));
+        return;
+      }
+    }
+
     setBusy(true);
     setError(null);
 
@@ -197,7 +221,7 @@ export default function StockScreen() {
     setNotice(t('stock.saved'));
     setBusy(false);
     await load();
-  }, [businessId, client, load, note, operation, qty, tag, t, user]);
+  }, [batch, businessId, client, load, note, operation, qty, tag, t, user]);
 
   const stockLine = tag?.variant_id
     ? stock.find((entry) => entry.variant_id === tag.variant_id)
@@ -208,7 +232,11 @@ export default function StockScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>{t('stock.title')}</Text>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
 
         <View style={styles.section}>

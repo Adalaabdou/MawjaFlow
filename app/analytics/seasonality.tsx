@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBusiness } from '@/features/business/BusinessProvider';
-import { monthsAgoUtc, todayUtc } from '@/features/analytics/dates';
+import { monthsAgoUtc, todayUtc } from '@/lib/dates';
 import { computeSeasonality } from '@/features/analytics/reports';
 import { useAnalytics } from '@/features/analytics/useAnalytics';
 import { formatMoney } from '@/lib/money';
@@ -58,7 +58,11 @@ export default function SeasonalityScreen() {
         <Text style={styles.title}>{t('analytics.seasonality')}</Text>
         <Text style={styles.hint}>{t('analytics.seasonalityExplanation')}</Text>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
         {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
 
         {result && result.reason === 'not_enough_history' ? (

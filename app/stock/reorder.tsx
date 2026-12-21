@@ -1,12 +1,13 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBusiness } from '@/features/business/BusinessProvider';
 import { fetchCatalogue, type Catalogue } from '@/features/products/queries';
 import { fetchStockSummary, type VariantStockRow } from '@/features/stock/queries';
+import { friendlyError } from '@/features/ui/errorMessage';
 import { PrimaryButton } from '@/features/ui/PrimaryButton';
 import { useSupabaseClient } from '@/lib/supabase';
 import { colors, radius, spacing } from '@/lib/theme';
@@ -33,14 +34,18 @@ export default function ReorderScreen() {
 
     setLoading(true);
 
-    const loaded = await fetchCatalogue(client, businessId);
-    const summary = await fetchStockSummary(client, businessId);
+    // The catalogue and the summary are asked at the same time: the screen
+    // waits for the two of them anyway.
+    const [loaded, summary] = await Promise.all([
+      fetchCatalogue(client, businessId),
+      fetchStockSummary(client, businessId),
+    ]);
 
     setCatalogue(loaded.catalogue);
     setRows(summary.rows);
-    setError(summary.error);
+    setError(friendlyError(summary.error, t));
     setLoading(false);
-  }, [client, businessId]);
+  }, [client, businessId, t]);
 
   useEffect(() => {
     // The load is scheduled on the next tick, the effect itself never sets a state.
@@ -93,61 +98,80 @@ export default function ReorderScreen() {
     [rows],
   );
 
+  /** One card of a variant that has to be ordered again. */
+  const renderRow = useCallback(
+    ({ item: row }: { item: VariantStockRow }) => (
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>{productNameOf(row.variant_id)}</Text>
+        <Text style={styles.cardBody}>{variantLabel(row.variant_id)}</Text>
+
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>{t('reorder.stock')}</Text>
+          <Text style={styles.rowValue}>{row.stock_qty}</Text>
+        </View>
+
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>{t('reorder.speed')}</Text>
+          <Text style={styles.rowValue}>
+            {row.avg_daily_sales.toFixed(2)} {t('reorder.perDay')}
+          </Text>
+        </View>
+
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>{t('reorder.cover')}</Text>
+          <Text style={styles.rowValue}>
+            {row.days_of_cover === null
+              ? t('reorder.noSales')
+              : `${row.days_of_cover.toFixed(0)} ${t('reorder.days')}`}
+          </Text>
+        </View>
+
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>{t('reorder.suggested')}</Text>
+          <Text style={[styles.rowValue, styles.rowValueStrong]}>{row.suggested_qty}</Text>
+        </View>
+      </View>
+    ),
+    [productNameOf, t, variantLabel],
+  );
+
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>{t('reorder.title')}</Text>
-        <Text style={styles.hint}>{t('reorder.hint')}</Text>
+      {/* The list is a FlatList: a shop with hundreds of variants does not
+          mount every card at once. */}
+      <FlatList
+        data={suggestions}
+        keyExtractor={(row) => row.variant_id}
+        renderItem={renderRow}
+        contentContainerStyle={styles.content}
+        ListHeaderComponent={
+          <>
+            <Text style={styles.title}>{t('reorder.title')}</Text>
+            <Text style={styles.hint}>{t('reorder.hint')}</Text>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
-        {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
-
-        {!loading && suggestions.length === 0 ? (
-          <View style={styles.card}>
-            <Text style={styles.cardBody}>{t('reorder.empty')}</Text>
-          </View>
-        ) : null}
-
-        {suggestions.map((row) => (
-          <View key={row.variant_id} style={styles.card}>
-            <Text style={styles.cardTitle}>{productNameOf(row.variant_id)}</Text>
-            <Text style={styles.cardBody}>{variantLabel(row.variant_id)}</Text>
-
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>{t('reorder.stock')}</Text>
-              <Text style={styles.rowValue}>{row.stock_qty}</Text>
-            </View>
-
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>{t('reorder.speed')}</Text>
-              <Text style={styles.rowValue}>
-                {row.avg_daily_sales.toFixed(2)} {t('reorder.perDay')}
+            {error ? (
+              <Text style={styles.error} accessibilityLiveRegion="polite">
+                {error}
               </Text>
-            </View>
+            ) : null}
 
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>{t('reorder.cover')}</Text>
-              <Text style={styles.rowValue}>
-                {row.days_of_cover === null
-                  ? t('reorder.noSales')
-                  : `${row.days_of_cover.toFixed(0)} ${t('reorder.days')}`}
-              </Text>
-            </View>
+            {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
 
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>{t('reorder.suggested')}</Text>
-              <Text style={[styles.rowValue, styles.rowValueStrong]}>{row.suggested_qty}</Text>
-            </View>
-          </View>
-        ))}
-
-        <PrimaryButton
-          title={t('reorder.openThresholds')}
-          onPress={() => router.push('/stock/thresholds')}
-          variant="secondary"
-        />
-      </ScrollView>
+            {!loading && suggestions.length === 0 ? (
+              <View style={styles.card}>
+                <Text style={styles.cardBody}>{t('reorder.empty')}</Text>
+              </View>
+            ) : null}
+          </>
+        }
+        ListFooterComponent={
+          <PrimaryButton
+            title={t('reorder.openThresholds')}
+            onPress={() => router.push('/stock/thresholds')}
+            variant="secondary"
+          />
+        }
+      />
     </SafeAreaView>
   );
 }

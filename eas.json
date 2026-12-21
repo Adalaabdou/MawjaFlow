@@ -1,4 +1,5 @@
 {
+  "$schema": "https://json.schemastore.org/eas-json",
   "cli": {
     "version": ">= 10.0.0",
     "appVersionSource": "remote"
@@ -16,11 +17,24 @@
     },
     "preview": {
       "distribution": "internal",
+      "channel": "preview",
       "android": {
         "buildType": "apk"
+      },
+      "ios": {
+        "simulator": false
       }
     },
-    "production": {}
+    "production": {
+      "channel": "production",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "ios": {
+        "simulator": false
+      }
+    }
   },
   "submit": {
     "production": {}

@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBusiness } from '@/features/business/BusinessProvider';
-import { daysAgoUtc, isValidDate, todayUtc } from '@/features/analytics/dates';
-import { computeMarginPerProduct } from '@/features/analytics/reports';
+import { daysAgoUtc, isValidDate, todayUtc } from '@/lib/dates';
+import { computeMarginPerProduct, type MarginLine } from '@/features/analytics/reports';
 import { useAnalytics } from '@/features/analytics/useAnalytics';
 import { PrimaryButton } from '@/features/ui/PrimaryButton';
 import { PeriodPicker } from '@/features/ui/PeriodPicker';
@@ -55,69 +55,88 @@ export default function MarginScreen() {
     setApplied({ from, to });
   }, [from, to]);
 
+  /** One line of the margin. */
+  const renderLine = useCallback(
+    ({ item: line }: { item: MarginLine }) => (
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>{line.product}</Text>
+        {line.category ? <Text style={styles.cardBody}>{line.category}</Text> : null}
+
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>{t('analytics.qtySold')}</Text>
+          <Text style={styles.rowValue}>{line.qtySold}</Text>
+        </View>
+
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>{t('analytics.revenue')}</Text>
+          <Text style={styles.rowValue}>{formatMoney(line.revenue, currency)}</Text>
+        </View>
+
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>{t('analytics.cost')}</Text>
+          <Text style={styles.rowValue}>{formatMoney(line.costOfGoods, currency)}</Text>
+        </View>
+
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>{t('analytics.margin')}</Text>
+          <Text style={[styles.rowValue, styles.rowValueStrong]}>
+            {formatMoney(line.margin, currency)}
+          </Text>
+        </View>
+
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>{t('analytics.marginRate')}</Text>
+          <Text style={styles.rowValue}>
+            {line.marginRate === null ? '—' : `${(line.marginRate * 100).toFixed(1)}%`}
+          </Text>
+        </View>
+      </View>
+    ),
+    [currency, t],
+  );
+
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>{t('analytics.margin')}</Text>
-        <Text style={styles.hint}>{t('analytics.marginExplanation')}</Text>
+      {/* The list is a FlatList: a shop with hundreds of products does not
+          mount every card at once. */}
+      <FlatList
+        data={lines}
+        keyExtractor={(line) => line.productId}
+        renderItem={renderLine}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={
+          <>
+            <Text style={styles.title}>{t('analytics.margin')}</Text>
+            <Text style={styles.hint}>{t('analytics.marginExplanation')}</Text>
 
-        <PeriodPicker
-          from={from}
-          to={to}
-          onChange={(value) => {
-            setFrom(value.from);
-            setTo(value.to);
-          }}
-        />
+            <PeriodPicker
+              from={from}
+              to={to}
+              onChange={(value) => {
+                setFrom(value.from);
+                setTo(value.to);
+              }}
+            />
 
-        <PrimaryButton title={t('analytics.apply')} onPress={onApply} />
+            <PrimaryButton title={t('analytics.apply')} onPress={onApply} />
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        {periodError ? <Text style={styles.error}>{periodError}</Text> : null}
-        {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
-
-        {!loading && lines.length === 0 ? (
-          <View style={styles.card}>
-            <Text style={styles.cardBody}>{t('analytics.empty')}</Text>
-          </View>
-        ) : null}
-
-        {lines.map((line) => (
-          <View key={line.productId} style={styles.card}>
-            <Text style={styles.cardTitle}>{line.product}</Text>
-            {line.category ? <Text style={styles.cardBody}>{line.category}</Text> : null}
-
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>{t('analytics.qtySold')}</Text>
-              <Text style={styles.rowValue}>{line.qtySold}</Text>
-            </View>
-
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>{t('analytics.revenue')}</Text>
-              <Text style={styles.rowValue}>{formatMoney(line.revenue, currency)}</Text>
-            </View>
-
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>{t('analytics.cost')}</Text>
-              <Text style={styles.rowValue}>{formatMoney(line.costOfGoods, currency)}</Text>
-            </View>
-
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>{t('analytics.margin')}</Text>
-              <Text style={[styles.rowValue, styles.rowValueStrong]}>
-                {formatMoney(line.margin, currency)}
+            {error ? (
+              <Text style={styles.error} accessibilityLiveRegion="polite">
+                {error}
               </Text>
-            </View>
+            ) : null}
+            {periodError ? <Text style={styles.error}>{periodError}</Text> : null}
+            {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
 
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>{t('analytics.marginRate')}</Text>
-              <Text style={styles.rowValue}>
-                {line.marginRate === null ? '—' : `${(line.marginRate * 100).toFixed(1)}%`}
-              </Text>
-            </View>
-          </View>
-        ))}
-      </ScrollView>
+            {!loading && lines.length === 0 ? (
+              <View style={styles.card}>
+                <Text style={styles.cardBody}>{t('analytics.empty')}</Text>
+              </View>
+            ) : null}
+          </>
+        }
+      />
     </SafeAreaView>
   );
 }

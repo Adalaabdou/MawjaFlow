@@ -48,9 +48,18 @@ export function NfcStatusCard({ state, onRetry }: Props) {
         <Text style={styles.label}>{label}</Text>
       </View>
 
-      {state.error ? <Text style={styles.error}>{state.error}</Text> : null}
+      {state.error ? (
+        <Text style={styles.error} accessibilityLiveRegion="polite">
+          {t('nfc.errorDetail')}
+        </Text>
+      ) : null}
 
-      <Pressable onPress={onRetry} style={styles.button} accessibilityRole="button">
+      <Pressable
+        onPress={onRetry}
+        style={styles.button}
+        accessibilityRole="button"
+        accessibilityLabel={t('nfc.checkAgain')}
+      >
         <Text style={styles.buttonText}>{t('nfc.checkAgain')}</Text>
       </Pressable>
     </View>
@@ -88,6 +97,9 @@ const styles = StyleSheet.create({
   },
   button: {
     alignSelf: 'flex-start',
+    // The target of a button has to be at least 44 points high.
+    minHeight: 44,
+    justifyContent: 'center',
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.sm,

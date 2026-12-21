@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBusiness } from '@/features/business/BusinessProvider';
@@ -10,6 +10,7 @@ import {
   setLowStockThreshold,
   type VariantStockRow,
 } from '@/features/stock/queries';
+import { friendlyError } from '@/features/ui/errorMessage';
 import { PrimaryButton } from '@/features/ui/PrimaryButton';
 import { TextField } from '@/features/ui/TextField';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -39,8 +40,12 @@ export default function ThresholdsScreen() {
 
     setLoading(true);
 
-    const loaded = await fetchCatalogue(client, businessId);
-    const summary = await fetchStockSummary(client, businessId);
+    // The catalogue and the summary are asked at the same time: the screen
+    // waits for the two of them anyway.
+    const [loaded, summary] = await Promise.all([
+      fetchCatalogue(client, businessId),
+      fetchStockSummary(client, businessId),
+    ]);
 
     setCatalogue(loaded.catalogue);
     setRows(summary.rows);
@@ -52,9 +57,9 @@ export default function ThresholdsScreen() {
         ]),
       ),
     );
-    setError(summary.error);
+    setError(friendlyError(summary.error, t));
     setLoading(false);
-  }, [client, businessId]);
+  }, [client, businessId, t]);
 
   useEffect(() => {
     // The load is scheduled on the next tick, the effect itself never sets a state.
@@ -134,48 +139,67 @@ export default function ThresholdsScreen() {
     [client, load, t, values],
   );
 
+  /** One card of a variant: its threshold, and the field to change it. */
+  const renderRow = useCallback(
+    ({ item: row }: { item: VariantStockRow }) => (
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>{productNameOf(row.variant_id)}</Text>
+        <Text style={styles.cardBody}>{variantLabel(row.variant_id)}</Text>
+        <Text style={styles.cardBody}>
+          {t('thresholds.stock')}: {row.stock_qty}
+        </Text>
+
+        <TextField
+          label={t('thresholds.label')}
+          value={values[row.variant_id] ?? ''}
+          onChangeText={(value) =>
+            setValues((previous) => ({ ...previous, [row.variant_id]: value }))
+          }
+          keyboardType="numbers-and-punctuation"
+          hint={t('thresholds.hint2')}
+        />
+
+        <PrimaryButton
+          title={t('thresholds.save')}
+          onPress={() => void onSave(row)}
+          loading={busy}
+        />
+      </View>
+    ),
+    [busy, onSave, productNameOf, t, values, variantLabel],
+  );
+
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>{t('thresholds.title')}</Text>
-        <Text style={styles.hint}>{t('thresholds.hint')}</Text>
+      {/* The list is a FlatList: a shop with hundreds of variants does not
+          mount every card, and every input, at once. */}
+      <FlatList
+        data={rows}
+        keyExtractor={(row) => row.variant_id}
+        renderItem={renderRow}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={
+          <>
+            <Text style={styles.title}>{t('thresholds.title')}</Text>
+            <Text style={styles.hint}>{t('thresholds.hint')}</Text>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-        {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
+            {error ? (
+              <Text style={styles.error} accessibilityLiveRegion="polite">
+                {error}
+              </Text>
+            ) : null}
+            {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+            {loading ? <Text style={styles.hint}>{t('common.loading')}</Text> : null}
 
-        {rows.map((row) => (
-          <View key={row.variant_id} style={styles.card}>
-            <Text style={styles.cardTitle}>{productNameOf(row.variant_id)}</Text>
-            <Text style={styles.cardBody}>{variantLabel(row.variant_id)}</Text>
-            <Text style={styles.cardBody}>
-              {t('thresholds.stock')}: {row.stock_qty}
-            </Text>
-
-            <TextField
-              label={t('thresholds.label')}
-              value={values[row.variant_id] ?? ''}
-              onChangeText={(value) =>
-                setValues((previous) => ({ ...previous, [row.variant_id]: value }))
-              }
-              keyboardType="numbers-and-punctuation"
-              hint={t('thresholds.hint2')}
-            />
-
-            <PrimaryButton
-              title={t('thresholds.save')}
-              onPress={() => void onSave(row)}
-              loading={busy}
-            />
-          </View>
-        ))}
-
-        {!loading && rows.length === 0 ? (
-          <View style={styles.card}>
-            <Text style={styles.cardBody}>{t('thresholds.empty')}</Text>
-          </View>
-        ) : null}
-      </ScrollView>
+            {!loading && rows.length === 0 ? (
+              <View style={styles.card}>
+                <Text style={styles.cardBody}>{t('thresholds.empty')}</Text>
+              </View>
+            ) : null}
+          </>
+        }
+      />
     </SafeAreaView>
   );
 }
