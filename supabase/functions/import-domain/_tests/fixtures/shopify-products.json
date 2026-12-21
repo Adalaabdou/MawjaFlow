@@ -1,0 +1,53 @@
+{
+  "products": [
+    {
+      "id": 900001,
+      "title": "Huile d'olive extra vierge",
+      "handle": "huile-dolive-extra-vierge",
+      "body_html": "<p>Huile <strong>extra vierge</strong>, pression à froid.</p>",
+      "vendor": "Le Palmier",
+      "product_type": "Épicerie",
+      "tags": "huile, olive, bio",
+      "price": "18.90",
+      "variants": [
+        {
+          "id": 900011,
+          "title": "1L",
+          "option1": "1L",
+          "sku": "HUILE-1L",
+          "price": "18.90",
+          "barcode": "1234567890123"
+        },
+        {
+          "id": 900012,
+          "title": "5L",
+          "option1": "5L",
+          "sku": "HUILE-5L",
+          "price": "79.00",
+          "barcode": null
+        }
+      ],
+      "images": [{ "src": "https://cdn.shop.example.com/huile-1l.jpg" }]
+    },
+    {
+      "id": 900002,
+      "title": "Thé aux amandes",
+      "handle": "the-aux-amandes",
+      "body_html": "<p>Sachets de 20g.</p>",
+      "vendor": "Le Palmier",
+      "product_type": "Boissons",
+      "tags": "the",
+      "price": "5.00",
+      "variants": [
+        {
+          "id": 900021,
+          "title": "200g",
+          "option1": "200g",
+          "sku": "THE-200",
+          "price": "5.00"
+        }
+      ],
+      "images": []
+    }
+  ]
+}

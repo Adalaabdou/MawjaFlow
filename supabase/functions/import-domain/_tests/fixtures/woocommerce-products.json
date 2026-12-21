@@ -1,0 +1,33 @@
+[
+  {
+    "id": 501,
+    "name": "Lait entier 1L",
+    "slug": "lait-entier-1l",
+    "permalink": "https://shop.example.com/product/lait-entier-1l/",
+    "description": "<p>Lait de vache entier.</p>",
+    "short_description": "<p>Lait de vache entier, chaîne du froid.</p>",
+    "sku": "LAIT-1L",
+    "price": "1.80",
+    "regular_price": "1.80",
+    "sale_price": "",
+    "on_sale": false,
+    "images": [{ "src": "https://shop.example.com/lait.jpg" }],
+    "categories": [{ "id": 9, "name": "Frais", "slug": "frais" }],
+    "attributes": [{ "id": 1, "name": "Volume", "options": ["1L"] }]
+  },
+  {
+    "id": 502,
+    "name": "Swehirt bio",
+    "slug": "swehirt-bio",
+    "permalink": "https://shop.example.com/product/swehirt-bio/",
+    "description": "<p>Swehirt en coton bio.</p>",
+    "short_description": "<p>Sweirt en coton bio.</p>",
+    "sku": "SWEAT-S",
+    "price": "39.90",
+    "regular_price": "45.00",
+    "on_sale": true,
+    "images": [{ "src": "https://shop.example.com/sweat.jpg" }],
+    "categories": [{ "id": 3, "name": "Vêtements", "slug": "vetements" }],
+    "attributes": [{ "id": 2, "name": "Size", "options": ["S", "M", "L"] }]
+  }
+]
