@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
+import { AuthProvider } from '@/features/auth/AuthProvider';
+import { BusinessProvider } from '@/features/business/BusinessProvider';
 import i18n from '@/i18n';
 import { applyLayoutDirection, detectDeviceLanguage } from '@/i18n/languages';
 import { loadStoredLanguage } from '@/i18n/storage';
@@ -59,12 +61,24 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <StatusBar style="auto" />
-      <Stack>
-        <Stack.Screen name="index" options={{ title: t('app.name') }} />
-        <Stack.Screen name="nfc-check" options={{ title: t('nfc.title') }} />
-      </Stack>
-    </ThemeProvider>
+    <AuthProvider>
+      <BusinessProvider>
+        <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+          <StatusBar style="auto" />
+          <Stack>
+            <Stack.Screen name="index" options={{ title: t('app.name') }} />
+            <Stack.Screen name="sign-in" options={{ title: t('auth.signIn') }} />
+            <Stack.Screen name="sign-up" options={{ title: t('auth.signUp') }} />
+            <Stack.Screen name="onboarding" options={{ title: t('onboarding.title') }} />
+            <Stack.Screen name="home" options={{ title: t('home.title') }} />
+            <Stack.Screen name="products" options={{ title: t('products.title') }} />
+            <Stack.Screen name="product/new" options={{ title: t('products.newProduct') }} />
+            <Stack.Screen name="product/[id]" options={{ title: t('products.title') }} />
+            <Stack.Screen name="import" options={{ title: t('import.title') }} />
+            <Stack.Screen name="nfc-check" options={{ title: t('nfc.title') }} />
+          </Stack>
+        </ThemeProvider>
+      </BusinessProvider>
+    </AuthProvider>
   );
 }

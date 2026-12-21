@@ -2,6 +2,11 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
+    // The Edge Function sources import each other with their `.ts` extension,
+    // which is what Deno requires. `noEmit` makes it safe.
+    "allowImportingTsExtensions": true,
+    // The unit tests of the Edge Function run on Node.
+    "types": ["node"],
     "paths": {
       "@/*": ["./*"]
     }

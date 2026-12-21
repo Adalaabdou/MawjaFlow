@@ -1,0 +1,7 @@
+User-agent: MawjaFlowBot
+Disallow: /admin/
+Disallow: /cart
+Allow: /admin/public
+
+User-agent: *
+Disallow: /private/

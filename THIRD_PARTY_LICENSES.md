@@ -24,40 +24,56 @@ that ends up in the app, so "it is only a dev dependency" is a fact and not a ho
 
 ## Direct dependencies
 
-| Package                                     | Version | License    | Why we use it                                                      |
-| ------------------------------------------- | ------- | ---------- | ------------------------------------------------------------------ |
-| `expo`                                      | 58.1.4  | MIT        | SDK 58 framework, native modules and build tooling                 |
-| `expo-router`                               | 58.1.1  | MIT        | File based routing in `app/`                                       |
-| `expo-constants`                            | 58.0.16 | MIT        | Reads the app config (used by `lib/env.ts`)                        |
-| `expo-linking`                              | 58.0.17 | MIT        | Deep links (`mawjaflow://` scheme), required by expo-router        |
-| `expo-dev-client`                           | 58.0.23 | MIT        | Development build: launcher, dev menu, reload after an OTA update  |
-| `expo-localization`                         | 58.0.5  | MIT        | Device language detection for i18n                                 |
-| `expo-splash-screen`                        | 58.0.15 | MIT        | Native splash screen configuration                                 |
-| `expo-status-bar`                           | 58.0.6  | MIT        | Status bar styling                                                 |
-| `expo-updates`                              | 58.0.24 | MIT        | Reload after switching to an RTL language                          |
-| `@expo/log-box`                             | 58.0.16 | MIT        | Error overlay, required by expo-router                             |
-| `@expo/metro-runtime`                       | 58.0.19 | MIT        | Web fast refresh, required by expo-router                          |
-| `react`                                     | 19.3.0  | MIT        | React runtime                                                      |
-| `react-dom`                                 | 19.3.0  | MIT        | Web target                                                         |
-| `react-native`                              | 0.88.2  | MIT        | React Native runtime                                               |
-| `react-native-web`                          | 0.21.4  | MIT        | Web target                                                         |
-| `react-native-nfc-manager`                  | 4.3.1   | MIT        | NFC read/write on Android and iOS, with its Expo config plugin     |
-| `react-native-safe-area-context`            | 5.11.1  | MIT        | `SafeAreaView`, required by expo-router                            |
-| `react-native-screens`                      | 4.31.0  | MIT        | Native stack navigation, required by expo-router                   |
-| `react-native-url-polyfill`                 | 4.0.0   | MIT        | `URL` implementation `@supabase/supabase-js` needs on React Native |
-| `@supabase/supabase-js`                     | 2.120.1 | MIT        | Backend client (Postgres, Auth, Edge Functions)                    |
-| `@react-native-async-storage/async-storage` | 2.2.0   | MIT        | Persists the Supabase session on the device                        |
-| `i18next`                                   | 27.2.16 | MIT        | Translation core (ar / fr / en)                                    |
-| `react-i18next`                             | 18.0.4  | MIT        | React bindings for i18next                                         |
-| `typescript`                                | 6.0.3   | Apache-2.0 | Type checking                                                      |
-| `eslint`                                    | 9.39.5  | MIT        | Linting                                                            |
-| `eslint-config-expo`                        | 58.0.4  | MIT        | Expo lint rules                                                    |
-| `eslint-config-prettier`                    | 10.2.0  | MIT        | Turns off formatting rules that Prettier owns                      |
-| `prettier`                                  | 3.10.3  | MIT        | Formatting                                                         |
-| `@types/react`                              | 19.3.4  | MIT        | React type definitions                                             |
+| Package                                     | Version | License    | Why we use it                                                         |
+| ------------------------------------------- | ------- | ---------- | --------------------------------------------------------------------- |
+| `expo`                                      | 58.1.4  | MIT        | SDK 58 framework, native modules and build tooling                    |
+| `expo-router`                               | 58.1.1  | MIT        | File based routing in `app/`                                          |
+| `expo-constants`                            | 58.0.16 | MIT        | Reads the app config (used by `lib/env.ts`)                           |
+| `expo-linking`                              | 58.0.17 | MIT        | Deep links (`mawjaflow://` scheme), required by expo-router           |
+| `expo-dev-client`                           | 58.0.23 | MIT        | Development build: launcher, dev menu, reload after an OTA update     |
+| `expo-localization`                         | 58.0.5  | MIT        | Device language detection for i18n                                    |
+| `expo-crypto`                               | 58.0.9  | MIT        | `randomUUID()`, the id of an import job                               |
+| `expo-splash-screen`                        | 58.0.15 | MIT        | Native splash screen configuration                                    |
+| `expo-status-bar`                           | 58.0.6  | MIT        | Status bar styling                                                    |
+| `expo-updates`                              | 58.0.24 | MIT        | Reload after switching to an RTL language                             |
+| `@expo/log-box`                             | 58.0.16 | MIT        | Error overlay, required by expo-router                                |
+| `@expo/metro-runtime`                       | 58.0.19 | MIT        | Web fast refresh, required by expo-router                             |
+| `react`                                     | 19.3.0  | MIT        | React runtime                                                         |
+| `react-dom`                                 | 19.3.0  | MIT        | Web target                                                            |
+| `react-native`                              | 0.88.2  | MIT        | React Native runtime                                                  |
+| `react-native-web`                          | 0.21.4  | MIT        | Web target                                                            |
+| `react-native-nfc-manager`                  | 4.3.1   | MIT        | NFC read/write on Android and iOS, with its Expo config plugin        |
+| `react-native-safe-area-context`            | 5.11.1  | MIT        | `SafeAreaView`, required by expo-router                               |
+| `react-native-screens`                      | 4.31.0  | MIT        | Native stack navigation, required by expo-router                      |
+| `react-native-url-polyfill`                 | 4.0.0   | MIT        | `URL` implementation `@supabase/supabase-js` needs on React Native    |
+| `@supabase/supabase-js`                     | 2.120.1 | MIT        | Backend client (Postgres, Auth, Edge Functions)                       |
+| `@react-native-async-storage/async-storage` | 2.2.0   | MIT        | Persists the Supabase session on the device                           |
+| `i18next`                                   | 27.2.16 | MIT        | Translation core (ar / fr / en)                                       |
+| `react-i18next`                             | 18.0.4  | MIT        | React bindings for i18next                                            |
+| `typescript`                                | 6.0.3   | Apache-2.0 | Type checking                                                         |
+| `zod`                                       | 4.6.7   | MIT        | Strict validation of the answer of the language model (Edge Function) |
+| `eslint`                                    | 9.39.5  | MIT        | Linting                                                               |
+| `eslint-config-expo`                        | 58.0.4  | MIT        | Expo lint rules                                                       |
+| `eslint-config-prettier`                    | 10.2.0  | MIT        | Turns off formatting rules that Prettier owns                         |
+| `prettier`                                  | 3.10.3  | MIT        | Formatting                                                            |
+| `@types/react`                              | 19.3.4  | MIT        | React type definitions                                                |
+| `@types/node`                               | 26.6.12 | MIT        | Types of the Node test runner (unit tests of the Edge Function)       |
 
-**All 30 direct dependencies are MIT, except `typescript` which is Apache-2.0. No direct dependency
+**All 33 direct dependencies are MIT, except `typescript` which is Apache-2.0. No direct dependency
 is outside the allowlist.**
+
+### Phase log
+
+| Phase   | Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Phase 0 | 2026-12-21 | Initial dependency tree: 30 direct dependencies, 59 packages in the shipped bundle, 11 transitive packages approved as build-time only.                                                                                                                                                                                                                                                                                                                                                                            |
+| Phase 1 | 2026-12-21 | **No new npm dependency.** The auth screens and the business provider use `@supabase/supabase-js` and `@react-native-async-storage/async-storage`, which were already direct dependencies. The rest of the phase is SQL (`supabase/migrations/`, `supabase/seed.sql`, `supabase/tests/`) and app code. The bundle grew from 59 to 69 packages because the Supabase client is now actually imported by a screen; all 69 are inside the allowlist.                                                                   |
+| Phase 2 | 2026-12-21 | Three new direct dependencies, all **MIT**: `zod` (4.6.7) validates the answer of the language model inside the Edge Function, `@types/node` (26.6.12) types the unit tests, `expo-crypto` (58.0.9) gives the app a `randomUUID()` for the id of an import job. `zod` is a **development** dependency: the Edge Function resolves it from npm at deploy time (`npm:zod@4.6.7` in `deno.json`), it is never bundled into the app. The bundle grew from 69 to 70 packages (`expo-crypto`), all inside the allowlist. |
+
+No code was copied from a reference project in Phase 1 and Phase 2. The SQL schema follows the
+**data model** of InvenTree (MIT) — tables and relations, not code — and keeps its MIT notice in
+the reference table below. The parsers of the platforms were written from the public formats of
+Shopify, WooCommerce and schema.org.
 
 ---
 
@@ -65,8 +81,16 @@ is outside the allowlist.**
 
 Verified on 2026-12-21 with `npm run licenses:check:bundle`:
 
-**59 packages are bundled into the app, all of them MIT, ISC or Apache-2.0. Nothing outside the
+**70 packages are bundled into the app, all of them MIT, ISC, Apache-2.0 or 0BSD. Nothing outside the
 allowlist ships.**
+
+The 10 packages added in Phase 1 come from the Supabase client that the auth screens now import:
+`@supabase/supabase-js` and its `@supabase/auth-js`, `@supabase/postgrest-js`, `@supabase/realtime-js`,
+`@supabase/storage-js`, `@supabase/functions-js` and `@supabase/phoenix` sub-packages, plus
+`@react-native-async-storage/async-storage` (the session store) and their small dependencies
+(`@ungap/structured-clone`, `base64-js`, `whatwg-fetch`). All of them are MIT or ISC.
+
+The package added in Phase 2 is `expo-crypto` (MIT), used for the id of an import job.
 
 The bundle audit is what proves this. `node_modules` also contains a few packages that are **not**
 in the bundle (see below): they belong to the Expo CLI toolchain that runs on a developer machine
@@ -81,8 +105,8 @@ bundled into the app** — they run in Node, on a developer machine or in CI. No
 AGPL package. They are listed here for transparency and need a decision from the project owner.
 
 "Ships in the app" is not an estimate: `npm run licenses:check:bundle` builds the Metro bundle and
-checks the licence of every package inside it. The 59 packages it found are all MIT, ISC or
-Apache-2.0.
+checks the licence of every package inside it. The 70 packages it found are all MIT, ISC, Apache-2.0
+or 0BSD.
 
 | Package                           | Version      | License       | Pulled in by                                                                                                                             | Ships in the app | Why there is no MIT/Apache/BSD alternative                                                                                                                                                                                                                                                    |
 | --------------------------------- | ------------ | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
