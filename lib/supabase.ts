@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { useMemo } from 'react';
 import 'react-native-url-polyfill/auto';
 
 import { env, getMissingEnvKeys } from './env';
@@ -33,4 +34,20 @@ export function getSupabaseClient(): SupabaseClient {
   }
 
   return client;
+}
+
+/**
+ * The client for the screens.
+ *
+ * It returns null when the app is not configured, so a screen can show a hint
+ * instead of crashing.
+ */
+export function useSupabaseClient(): SupabaseClient | null {
+  return useMemo(() => {
+    try {
+      return getSupabaseClient();
+    } catch {
+      return null;
+    }
+  }, []);
 }
