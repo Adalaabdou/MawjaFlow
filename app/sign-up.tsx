@@ -91,7 +91,7 @@ export default function SignUpScreen() {
             secureTextEntry
             textContentType="newPassword"
             autoComplete="new-password"
-            error={error ? t(`auth.errors.${error}`) : null}
+            error={error && error !== 'notConfigured' ? t(`auth.errors.${error}`) : null}
           />
 
           <PrimaryButton title={t('auth.signUp')} onPress={() => void onSubmit()} loading={busy} />

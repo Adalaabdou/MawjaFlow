@@ -46,7 +46,7 @@ const en = {
     emptyName: 'Please enter a business name.',
     createError: 'The business could not be created.',
     loadError: 'The businesses could not be loaded.',
-    notConfigured: 'Supabase is not configured. Check your .env file.',
+    notConfigured: 'Supabase is not configured. Check your .env file and reload the app.',
   },
   auth: {
     signIn: 'Sign in',
@@ -67,7 +67,7 @@ const en = {
       tooManyAttempts: 'Too many attempts. Please wait a moment.',
       weakPassword: 'The password is too weak (6 characters minimum).',
       unknown: 'Something went wrong. Please try again.',
-      notConfigured: 'Supabase is not configured. Check your .env file.',
+      notConfigured: 'Supabase is not configured. Check your .env file and reload the app.',
     },
   },
   products: {

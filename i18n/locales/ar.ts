@@ -44,7 +44,7 @@ const ar: Translation = {
     emptyName: 'يرجى إدخال اسم المشروع.',
     createError: 'تعذّر إنشاء المشروع.',
     loadError: 'تعذّر تحميل المشاريع.',
-    notConfigured: 'لم يتم إعداد Supabase. تحقّق من ملف .env.',
+    notConfigured: 'لم يتم إعداد Supabase. تحقّق من ملف .env وأعد تحميل التطبيق.',
   },
   auth: {
     signIn: 'تسجيل الدخول',
@@ -65,7 +65,7 @@ const ar: Translation = {
       tooManyAttempts: 'محاولات كثيرة. انتظر قليلًا ثم أعد المحاولة.',
       weakPassword: 'كلمة المرور ضعيفة جدًا (6 أحرف على الأقل).',
       unknown: 'حدث خطأ ما. يرجى المحاولة مرة أخرى.',
-      notConfigured: 'لم يتم إعداد Supabase. تحقّق من ملف .env.',
+      notConfigured: 'لم يتم إعداد Supabase. تحقّق من ملف .env وأعد تحميل التطبيق.',
     },
   },
   products: {

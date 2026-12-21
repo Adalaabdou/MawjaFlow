@@ -44,7 +44,8 @@ const fr: Translation = {
     emptyName: "Veuillez saisir le nom de l'entreprise.",
     createError: "L'entreprise n'a pas pu être créée.",
     loadError: "Les entreprises n'ont pas pu être chargées.",
-    notConfigured: 'Supabase n’est pas configuré. Vérifiez votre fichier .env.',
+    notConfigured:
+      'Supabase n’est pas configuré. Vérifiez votre fichier .env et rechargez l’application.',
   },
   auth: {
     signIn: 'Se connecter',
@@ -66,7 +67,8 @@ const fr: Translation = {
       tooManyAttempts: 'Trop de tentatives. Patientez un instant.',
       weakPassword: 'Le mot de passe est trop faible (6 caractères minimum).',
       unknown: 'Une erreur est survenue. Veuillez réessayer.',
-      notConfigured: 'Supabase n’est pas configuré. Vérifiez votre fichier .env.',
+      notConfigured:
+        'Supabase n’est pas configuré. Vérifiez votre fichier .env et rechargez l’application.',
     },
   },
   products: {

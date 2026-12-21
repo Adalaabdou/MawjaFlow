@@ -70,7 +70,7 @@ export default function SignInScreen() {
             secureTextEntry
             textContentType="password"
             autoComplete="current-password"
-            error={error ? t(`auth.errors.${error}`) : null}
+            error={error && error !== 'notConfigured' ? t(`auth.errors.${error}`) : null}
           />
 
           <PrimaryButton title={t('auth.signIn')} onPress={() => void onSubmit()} loading={busy} />
