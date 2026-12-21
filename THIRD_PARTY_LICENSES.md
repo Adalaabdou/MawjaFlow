@@ -97,6 +97,42 @@ Apache-2.0.
 | `big-integer`                     | 1.6.52       | Unlicense     | `expo` → `@expo/cli` → `bplist-parser@0.3.2` and `expo-splash-screen` → `@expo/config-plugins` → `xcode` → `simple-plist` (pins `1.6.x`) | no               | Every release of the `1.6.x` line is Unlicense (public domain equivalent). There is no MIT-licensed release of this version line.                                                                                                                                                             |
 | `stream-buffers`                  | 2.2.0        | Unlicense     | `expo` → `@expo/cli` → `bplist-creator@0.1.0` (pins `2.2.x`)                                                                             | no               | The whole `2.2.x` line is Unlicense; no MIT-licensed release exists for it.                                                                                                                                                                                                                   |
 
+### How each exception is proven
+
+```bash
+npm ls <pkg> --all              # the exact chain that pulls the package in
+npm ls --omit=dev --all         # packages that exist only through devDependencies disappear
+npm run licenses:check:bundle   # builds the bundle and lists every package inside it
+```
+
+| Package                           | Chain (`npm ls <pkg> --all`)                                                                                     | In `npm ls --omit=dev` tree? | In the shipped bundle? |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------- | ---------------------- |
+| `lightningcss`                    | `expo` → `@expo/metro-config`                                                                                    | yes                          | no                     |
+| `lightningcss-win32-x64-msvc`     | same, prebuilt Windows binary                                                                                    | yes                          | no                     |
+| `caniuse-lite`                    | `expo` → `@expo/metro-config` → `browserslist`                                                                   | yes                          | no                     |
+| `minimatch@10.2.6`                | `expo` → `@expo/fingerprint`                                                                                     | yes                          | no                     |
+| `minimatch@11.0.20`               | `eslint-config-expo` → `@typescript-eslint/typescript-estree`                                                    | **no** (dev-only)            | no                     |
+| `@isaacs/nonrecursive-glob-match` | `minimatch@10/11`                                                                                                | **no** (dev-only)            | no                     |
+| `graceful-fs`                     | `expo` → `@expo/cli` → `@expo/metro-file-map` → `jest-worker` → `jest-util`                                      | yes                          | no                     |
+| `sax`                             | `expo-splash-screen` → `xml2js`                                                                                  | yes                          | no                     |
+| `argparse`                        | `expo` → `@expo/cli` → `@expo/xcpretty` → `js-yaml`                                                              | yes                          | no                     |
+| `big-integer`                     | `expo` → `@expo/cli` → `bplist-parser`; `expo-splash-screen` → `@expo/config-plugins` → `xcode` → `simple-plist` | yes                          | no                     |
+| `stream-buffers`                  | `expo` → `@expo/cli` → `bplist-creator`                                                                          | yes                          | no                     |
+
+`npm ls --omit=dev` is **not** sufficient on its own: eight of these stay in the production tree
+because they hang off `expo` and `expo-splash-screen`, which are runtime dependencies. npm's
+production tree includes the Node side of the Expo CLI (CSS transformer, binary plist parsing,
+native project editing) that runs on a developer machine or in CI and is never bundled by Metro.
+The bundle audit is the proof that none of them reaches a user.
+
+### Copyleft check
+
+No package in the tree is licensed GPL, AGPL, LGPL, SSPL or EUPL. The only licence string in the
+whole tree that contains the word "GPL" is `node-forge@1.4.5`, published as
+`(BSD-3-Clause OR GPL-2.0)`: it is dual licensed, we use the **BSD-3-Clause** branch, and it is not
+in the shipped bundle (it comes from `expo-updates` → `@expo/code-signing-certificates` and
+`@expo/cli`).
+
 Notes:
 
 - **MPL-2.0** is weak copyleft: the obligation only triggers when a file of the package is
