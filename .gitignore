@@ -43,6 +43,9 @@ assets/images/*.png
 # license audit artifacts
 .license-check/
 
+# Supabase CLI cache
+supabase/.temp/
+
 example
 
 # generated native folders
