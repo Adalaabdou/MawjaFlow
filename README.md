@@ -104,9 +104,11 @@ lib/
   env.ts                 EXPO_PUBLIC_* configuration with validation
   supabase.ts            lazily created Supabase client (AsyncStorage sessions)
   theme.ts               colors, spacing, radius
+  app-reload.ts          reload used after a layout direction change
 i18n/
   index.ts               i18next init
-  languages.ts           supported languages + RTL helpers
+  languages.ts           supported languages + layout direction rules
+  storage.ts             stores the language picked in the app
   types.ts               typed translation resources
   locales/{en,fr,ar}.ts  translation files (English is the source of truth)
   components/            LanguageSwitcher
@@ -125,10 +127,33 @@ assets/images/           app icons (generated placeholders, not committed)
   capability enabled for the bundle identifier, otherwise the entitlement is rejected at install time.
 - **i18n.** Every user-facing string goes through `t()` from day one. Layout uses logical
   properties (`marginStart`, `paddingEnd`, `flexDirection: 'row'`) so Arabic renders right-to-left.
-  Switching between an LTR and an RTL language reloads the app, because the native layout direction
-  only applies after a reload.
+- **Language and layout direction.** The direction follows the **app language only**, never the
+  system locale: English and French are LTR, Arabic is RTL. The language picked in the app is
+  stored on the device and restored on the next start, so the direction survives a restart.
+  React Native resolves the direction on Android as
+  `isRTL = supportsRtl && (forceRTL || (allowRTL && deviceLocaleIsRTL))`: there is no "force LTR"
+  flag, so an LTR language opts out of RTL with `I18nManager.allowRTL(false)` while Arabic forces
+  RTL with `allowRTL(true)` and `forceRTL(true)`. React Native persists both flags, so the reload
+  applies them for good.
+- **Native direction settings.** The `expo-localization` config plugin keeps
+  `android:supportsRtl="true"` (React Native needs it, otherwise Arabic can never be RTL), adds
+  `locale|layoutDirection` to `android:configChanges` so a system locale change no longer
+  recreates the activity, and limits the app languages to en/fr/ar.
 - **Supabase.** The client is created lazily so a missing `.env` shows a setup hint on the home
   screen instead of crashing at startup.
+
+### When a new build is needed
+
+- **JS only** (screens, i18n, lib): a Metro reload is enough, `npm start` picks it up.
+- **`app.json` changed** (config plugins, permissions, bundle id): the native project changes, so
+  the app has to be rebuilt:
+
+```bash
+eas build --profile development --platform android   # or: npx expo run:android
+```
+
+A language switch reloads the app at runtime: expo-updates on an EAS build, the dev client
+reload in a local development build (expo-updates is disabled there).
 
 ## Licenses
 

@@ -1,13 +1,13 @@
-import * as Updates from 'expo-updates';
 import { useTranslation } from 'react-i18next';
-import { I18nManager, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   applyLayoutDirection,
-  isRtlLanguage,
   SUPPORTED_LANGUAGES,
   type SupportedLanguage,
 } from '@/i18n/languages';
+import { storeLanguage } from '@/i18n/storage';
+import { reloadApp } from '@/lib/app-reload';
 import { colors, radius, spacing } from '@/lib/theme';
 
 /** Endonyms: a language is always written in its own language. */
@@ -25,18 +25,13 @@ export function LanguageSwitcher() {
       return;
     }
 
-    // The native layout direction only changes after a reload of the JS runtime.
-    const needsReload = I18nManager.isRTL !== isRtlLanguage(language);
-
+    // Store the choice first: the app language decides the direction after the reload.
+    await storeLanguage(language);
     void i18n.changeLanguage(language);
-    applyLayoutDirection(language);
 
-    if (needsReload) {
-      try {
-        await Updates.reloadAsync();
-      } catch {
-        // No update runtime available (web): the user reloads the app manually.
-      }
+    // React Native applies a new direction on the next reload, the app language decides it.
+    if (applyLayoutDirection(language)) {
+      await reloadApp();
     }
   };
 

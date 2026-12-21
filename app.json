@@ -25,7 +25,8 @@
           "scheme": "mawjaflow"
         }
       ],
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": ["android.permission.NFC"]
     },
     "web": {
       "output": "static",
@@ -42,6 +43,18 @@
         }
       ],
       [
+        "expo-localization",
+        {
+          "supportsRTL": true,
+          "forcesRTL": false,
+          "allowDynamicLocaleChangesAndroid": true,
+          "supportedLocales": {
+            "ios": ["en", "fr", "ar"],
+            "android": ["en", "fr", "ar"]
+          }
+        }
+      ],
+      [
         "react-native-nfc-manager",
         {
           "nfcPermission": "MawjaFlow reads and writes NFC stickers to manage product stock.",
@@ -51,6 +64,17 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "5feb4d7a-c8f3-468e-b52f-3f1a5eaaa3bc"
+      }
+    },
+    "owner": "abdouadala"
   }
 }

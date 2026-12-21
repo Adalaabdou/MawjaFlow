@@ -28,12 +28,28 @@ export function detectDeviceLanguage(): SupportedLanguage {
 /**
  * Aligns the native layout direction with the language.
  *
- * Flipping between LTR and RTL only applies after a reload of the JS runtime,
- * so the caller decides when to trigger it (see LanguageSwitcher).
+ * React Native resolves the direction on Android as:
+ *
+ *   isRTL = supportsRtl && (forceRTL || (allowRTL && deviceLocaleIsRTL))
+ *
+ * There is no "force LTR" flag: `forceRTL(false)` alone still lets an RTL system locale win.
+ * To make the direction follow the app language, an LTR language has to opt out of RTL
+ * entirely (`allowRTL(false)`), while Arabic forces RTL (`allowRTL(true)` + `forceRTL(true)`).
+ * Both flags are persisted by React Native in SharedPreferences, so they survive the reload.
+ *
+ * Flipping between LTR and RTL needs a reload of the JS runtime, the caller decides when to
+ * trigger it (see LanguageSwitcher).
+ *
+ * @returns true when the direction changed and the app has to be reloaded.
  */
-export function applyLayoutDirection(language: SupportedLanguage): void {
-  if (I18nManager.isRTL !== isRtlLanguage(language)) {
-    I18nManager.allowRTL(true);
-    I18nManager.forceRTL(isRtlLanguage(language));
+export function applyLayoutDirection(language: SupportedLanguage): boolean {
+  const shouldBeRtl = isRtlLanguage(language);
+
+  if (I18nManager.isRTL === shouldBeRtl) {
+    return false;
   }
+
+  I18nManager.allowRTL(shouldBeRtl);
+  I18nManager.forceRTL(shouldBeRtl);
+  return true;
 }
