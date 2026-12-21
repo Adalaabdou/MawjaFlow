@@ -1,0 +1,7 @@
+# Normalise line endings so the same files work on Windows, macOS and CI.
+* text=auto eol=lf
+
+# Keep binary assets out of the text normalisation rules.
+*.png binary
+*.jpg binary
+*.ico binary
