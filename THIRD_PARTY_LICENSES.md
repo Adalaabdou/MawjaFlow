@@ -65,7 +65,7 @@ is outside the allowlist.**
 
 Verified on 2026-12-21 with `npm run licenses:check:bundle`:
 
-**57 packages are bundled into the app, all of them MIT, ISC or Apache-2.0. Nothing outside the
+**59 packages are bundled into the app, all of them MIT, ISC or Apache-2.0. Nothing outside the
 allowlist ships.**
 
 The bundle audit is what proves this. `node_modules` also contains a few packages that are **not**
@@ -81,7 +81,7 @@ bundled into the app** — they run in Node, on a developer machine or in CI. No
 AGPL package. They are listed here for transparency and need a decision from the project owner.
 
 "Ships in the app" is not an estimate: `npm run licenses:check:bundle` builds the Metro bundle and
-checks the licence of every package inside it. The 57 packages it found are all MIT, ISC or
+checks the licence of every package inside it. The 59 packages it found are all MIT, ISC or
 Apache-2.0.
 
 | Package                           | Version      | License       | Pulled in by                                                                                                                             | Ships in the app | Why there is no MIT/Apache/BSD alternative                                                                                                                                                                                                                                                    |
