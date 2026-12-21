@@ -38,6 +38,26 @@ const VENDORED = new Map([
   ],
 ]);
 
+/**
+ * Exceptions approved by the project owner on 2026-12-21 as "build-time only".
+ *
+ * They belong to the Expo CLI toolchain and never reach a user. The bundle audit keeps
+ * NO exception list: if one of these packages ever shows up in the shipped bundle, the
+ * bundle audit fails. That is the safety net for this approval.
+ */
+const APPROVED_EXCEPTIONS = new Map([
+  ['lightningcss', 'MPL-2.0 - CSS transformer of @expo/metro-config'],
+  ['lightningcss-win32-x64-msvc', 'MPL-2.0 - prebuilt Windows binary of lightningcss'],
+  ['caniuse-lite', 'CC-BY-4.0 - browser support data for browserslist'],
+  ['minimatch', 'BlueOak-1.0.0 - glob matcher (v10+ re-licensed by its maintainer)'],
+  ['@isaacs/nonrecursive-glob-match', 'BlueOak-1.0.0 - internals of minimatch v10+'],
+  ['graceful-fs', 'BlueOak-1.0.0 - file system helpers of the Metro file map'],
+  ['sax', 'BlueOak-1.0.0 - XML parser used by xml2js'],
+  ['argparse', 'Python-2.0 - CLI argument parsing'],
+  ['big-integer', 'Unlicense - binary plist parsing'],
+  ['stream-buffers', 'Unlicense - binary plist creation'],
+]);
+
 function readJson(path) {
   try {
     return JSON.parse(readFileSync(path, 'utf8'));
@@ -91,30 +111,36 @@ function classify(expression) {
   return best[0] ?? 'unknown';
 }
 
-/** Installed package metadata, keyed by package name. */
+/** Installed package metadata, keyed by `name@version`. */
 const packages = new Map();
+
+/** Maps an installed directory to its `name@version` key. */
+const dirToKey = new Map();
 
 function register(dir) {
   const manifest = readJson(join(dir, 'package.json'));
   if (!manifest?.name) {
     return null;
   }
-  const existing = packages.get(manifest.name);
-  if (existing) {
-    existing.paths.push(dir);
-    return existing;
+  // Keyed by name AND version: one package can be installed twice with two licences
+  // (minimatch ships an ISC v3 and a BlueOak v10/v11).
+  const key = `${manifest.name}@${manifest.version ?? '0.0.0'}`;
+  let info = packages.get(key);
+  if (!info) {
+    info = {
+      name: manifest.name,
+      version: manifest.version ?? '0.0.0',
+      license: licenseOf(manifest),
+      deps: Object.keys(manifest.dependencies ?? {}),
+      optionalDeps: Object.keys(manifest.optionalDependencies ?? {}),
+      // Node CLI tooling: never bundled into the mobile app.
+      isCli: Boolean(manifest.bin),
+      paths: [],
+    };
+    packages.set(key, info);
   }
-  const info = {
-    name: manifest.name,
-    version: manifest.version ?? '0.0.0',
-    license: licenseOf(manifest),
-    deps: Object.keys(manifest.dependencies ?? {}),
-    optionalDeps: Object.keys(manifest.optionalDependencies ?? {}),
-    // Node CLI tooling: never bundled into the mobile app.
-    isCli: Boolean(manifest.bin),
-    paths: [dir],
-  };
-  packages.set(manifest.name, info);
+  info.paths.push(dir);
+  dirToKey.set(dir, key);
   return info;
 }
 
@@ -178,10 +204,10 @@ function closure(startNames) {
 
   for (const name of startNames) {
     const dir = resolve(name, ROOT);
-    const info = packages.get(name);
-    if (dir && info) {
-      seen.add(name);
-      queue.push(info);
+    const key = dir ? dirToKey.get(dir) : null;
+    if (key) {
+      seen.add(key);
+      queue.push(packages.get(key));
     }
   }
 
@@ -190,16 +216,13 @@ function closure(startNames) {
     const fromDir = current.paths[0];
 
     for (const name of [...current.deps, ...current.optionalDeps]) {
-      if (seen.has(name)) {
-        continue;
-      }
       const dir = resolve(name, fromDir);
-      const info = packages.get(name);
-      if (!dir || !info) {
+      const key = dir ? dirToKey.get(dir) : null;
+      if (!key || seen.has(key)) {
         continue;
       }
-      seen.add(name);
-      queue.push(info);
+      seen.add(key);
+      queue.push(packages.get(key));
     }
   }
 
@@ -216,14 +239,15 @@ const devSet = closure(devRoots);
 const directRuntime = new Set(runtimeRoots);
 const directDev = new Set(devRoots);
 
-function treeOf(name) {
-  if (directRuntime.has(name) && !directDev.has(name)) {
+function treeOf(info) {
+  const key = `${info.name}@${info.version}`;
+  if (directRuntime.has(info.name) && !directDev.has(info.name)) {
     return 'runtime (direct)';
   }
-  if (directDev.has(name)) {
+  if (directDev.has(info.name)) {
     return 'dev (direct)';
   }
-  if (runtimeSet.has(name) && !devSet.has(name)) {
+  if (runtimeSet.has(key) && !devSet.has(key)) {
     return 'runtime (transitive)';
   }
   return 'dev (transitive)';
@@ -299,11 +323,21 @@ function auditTree() {
   const results = [...packages.values()].map((info) => ({
     ...info,
     status: classify(info.license),
-    tree: treeOf(info.name),
+    tree: treeOf(info),
   }));
 
-  const blocked = results.filter((info) => info.status === 'blocked');
-  const review = results.filter((info) => info.status === 'review');
+  // An approved exception covers every version of that package name.
+  const isApproved = (info) => APPROVED_EXCEPTIONS.has(info.name);
+
+  const blocked = results.filter(
+    (info) => (info.status === 'blocked' || info.status === 'unknown') && !isApproved(info),
+  );
+  const approved = results.filter(
+    (info) =>
+      (info.status === 'blocked' || info.status === 'unknown' || info.status === 'review') &&
+      isApproved(info),
+  );
+  const review = results.filter((info) => info.status === 'review' && !isApproved(info));
   const direct = results.filter((info) => directRuntime.has(info.name) || directDev.has(info.name));
 
   console.log(`Installed packages: ${results.length}`);
@@ -311,6 +345,7 @@ function auditTree() {
   console.log(`Dev-only tree: ${devSet.size}`);
   console.log(`Direct dependencies: ${direct.length}`);
   console.log(`Not allowed: ${blocked.length}`);
+  console.log(`Approved build-time exceptions: ${approved.length}`);
   console.log(`Allowed but outside the allowlist: ${review.length}\n`);
 
   console.log('Direct dependencies:');
@@ -325,12 +360,19 @@ function auditTree() {
     }
   }
 
+  if (approved.length > 0) {
+    console.log('\nApproved build-time exceptions (must never reach the app bundle):');
+    for (const info of approved) {
+      console.log(`  ${info.name}@${info.version}  ${APPROVED_EXCEPTIONS.get(info.name)}`);
+    }
+  }
+
   if (blocked.length > 0) {
-    console.log('\nBlocked (not MIT/Apache-2.0/BSD/ISC):');
+    console.log('\nBlocked (not MIT/Apache-2.0/BSD/ISC and not approved):');
     for (const info of blocked) {
       // Being in the runtime tree does not mean being bundled: only the bundle audit proves that.
-      const tree =
-        runtimeSet.has(info.name) && !devSet.has(info.name) ? 'runtime tree' : 'dev tree';
+      const key = `${info.name}@${info.version}`;
+      const tree = runtimeSet.has(key) && !devSet.has(key) ? 'runtime tree' : 'dev tree';
       console.log(
         `  ${info.name}@${info.version}  [${info.license}]  ${tree}` +
           `${info.isCli ? ' (node CLI tooling)' : ''}  -> run the bundle audit to see if it ships`,

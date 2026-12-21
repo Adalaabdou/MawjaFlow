@@ -30,6 +30,7 @@ that ends up in the app, so "it is only a dev dependency" is a fact and not a ho
 | `expo-router`                               | 58.1.1  | MIT        | File based routing in `app/`                                       |
 | `expo-constants`                            | 58.0.16 | MIT        | Reads the app config (used by `lib/env.ts`)                        |
 | `expo-linking`                              | 58.0.17 | MIT        | Deep links (`mawjaflow://` scheme), required by expo-router        |
+| `expo-dev-client`                           | 58.0.23 | MIT        | Development build: launcher, dev menu, reload after an OTA update  |
 | `expo-localization`                         | 58.0.5  | MIT        | Device language detection for i18n                                 |
 | `expo-splash-screen`                        | 58.0.15 | MIT        | Native splash screen configuration                                 |
 | `expo-status-bar`                           | 58.0.6  | MIT        | Status bar styling                                                 |
@@ -55,7 +56,7 @@ that ends up in the app, so "it is only a dev dependency" is a fact and not a ho
 | `prettier`                                  | 3.10.3  | MIT        | Formatting                                                         |
 | `@types/react`                              | 19.3.4  | MIT        | React type definitions                                             |
 
-**All 29 direct dependencies are MIT, except `typescript` which is Apache-2.0. No direct dependency
+**All 30 direct dependencies are MIT, except `typescript` which is Apache-2.0. No direct dependency
 is outside the allowlist.**
 
 ---
@@ -143,7 +144,20 @@ Notes:
 - Removing them means forking the Expo CLI, so the realistic options are "approve as build-time
   only" or "stop using the Expo CLI".
 
-**Status: pending approval by the project owner.**
+**Status: approved by the project owner on 2026-12-21 as "build-time only".**
+
+The approval is enforced in `scripts/check-licenses.mjs`:
+
+- The dependency tree audit accepts exactly these packages as approved exceptions and exits 0.
+- The **bundle audit accepts none**. If any of these packages ever shows up in the app bundle, the
+  bundle audit fails. That is the safety net of this approval: a future change that pulls the Expo
+  CLI into the app turns the check red instead of shipping silently.
+
+## Approval log
+
+| Date       | Decision                                                                                                                                   | By            |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
+| 2026-12-21 | The 11 transitive packages listed above are approved as **build-time only**. They belong to the Expo CLI toolchain and never reach a user. | Project owner |
 
 ## Vendored code
 
