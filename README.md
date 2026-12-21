@@ -2,10 +2,12 @@
 
 Multi-tenant stock management for small businesses in Tunisia, built around NFC stickers on products.
 
-**Status: Phase 3 — NFC tagging.** The Supabase schema with Row Level Security, the sign-up /
+**Status: Phase 5 — labels and exports.** The Supabase schema with Row Level Security, the sign-up /
 sign-in screens, the business creation, the language switcher with full RTL, the product catalogue,
-the import of a website catalogue (Edge Function) and the tagging of the stickers are in place. The
-stock movements in the app, the product images and the alerts come in the next phases.
+the import of a website catalogue (Edge Function), the tagging of the stickers, the stock operations,
+the quick stocktake, the alerts with push notifications, the label printing and the exports for the
+accountant are in place. The stock locations, the product images and the purchase orders come in the
+next phases.
 
 ## Tech stack
 
@@ -17,6 +19,9 @@ stock movements in the app, the product images and the alerts come in the next p
 | Import  | Supabase Edge Function `import-domain` (Deno), `zod` for the validation |
 | Routing | `expo-router` (`app/` directory)                                        |
 | i18n    | `i18next` + `react-i18next` + `expo-localization`, RTL for Arabic       |
+| Print   | `expo-print` (HTML → PDF, print window) + `expo-sharing`                |
+| Labels  | QR code (`qrcode`) and Code 128 barcode written by the app              |
+| Files   | `expo-file-system` for the `.xlsx` of the accountant                    |
 | Styling | React Native `StyleSheet` with logical (`start`/`end`) properties       |
 | Tests   | `node:test` (built into Node 22+): parsers, SSRF guard, NFC rules       |
 
@@ -116,6 +121,8 @@ app/                     expo-router screens (file based routing)
   stock/thresholds.tsx   the low-stock threshold of every variant
   stock/reorder.tsx      the variants that have to be ordered again
   stock/expiry.tsx       the batches that expire, the oldest first
+  labels/index.tsx       the labels of a variant, printed on the label paper
+  exports/index.tsx      the exports of the accountant: .xlsx or PDF
 features/
   auth/AuthProvider.tsx     Supabase session, sign in / sign up / sign out
   business/BusinessProvider.tsx  businesses of the user, current business, role
@@ -137,6 +144,25 @@ features/
     movements.ts         the rules of the four movements, in pure code
     queries.ts           the movements, the thresholds and the views of the alerts
     errorKeys.ts         the translation keys of the stock screens
+  labels/
+    barcode.ts           the Code 128 encoder, with the patterns of the standard
+    qr.ts                the QR code of a label
+    label.ts             what a label holds, and its HTML
+    sheet.ts             the A4 page and the grid of labels
+    queries.ts           the batches of a variant
+  exports/
+    types.ts             the shape of a report, shared by the PDF and the spreadsheet
+    reports.ts           the computations of the four reports, in pure code
+    xlsx.ts              the writer of the spreadsheet
+    zip.ts               the writer of the ZIP that holds the spreadsheet
+    pdf.ts               the HTML of a report, printed as a PDF
+    queries.ts           the data of the reports
+    translate.ts         the words of a report
+    keys.ts              the translation keys of the reports
+    typeKeys.ts          the translation keys of the kinds of movement
+  files/
+    print.ts             printing a page, writing it as a PDF
+    share.ts             writing a file and sharing it
   push/token.ts         registers the push token of the phone
   ui/                    TextField, PrimaryButton
 lib/
@@ -146,6 +172,8 @@ lib/
   product-match.ts       finds the products of the shop that already exist
   tag-id.ts              the short id of a sticker (base32) and the address on it
   theme.ts               colors, spacing, radius
+  html.ts                escaping of the HTML, formatting of the numbers
+  money.ts               the currency of the business and its decimals
   app-reload.ts          reload used after a layout direction change
 i18n/
   index.ts               i18next init
@@ -466,8 +494,98 @@ supabase functions invoke stock-alerts --header "Authorization: Bearer YOUR-SERV
 | 15  | A push                          | register the phone, then run the function             | the phone receives the alert, in the language of the app      |
 | 16  | The same alert twice            | run the function twice on the same day                | the second run sends nothing                                  |
 
+## The labels
+
+The screen `app/labels/index.tsx` prints the labels of a variant on the label paper of the shop.
+
+A label holds the name of the product, the size and the colour, the price, and — when a batch is
+chosen — its lot code and its expiry date. Two codes are printed with it:
+
+- a **QR code** that carries the key of the variant: a camera reads it;
+- a **Code 128 barcode** that carries the same key, or the batch when the key cannot be written in
+  a Code 128 (a key in Arabic, for instance): a laser scanner reads it.
+
+Both codes are drawn by the app as SVG, so they stay sharp whatever the size of the paper is. The
+Code 128 is written by the app itself (`features/labels/barcode.ts`), with the patterns of the
+standard ISO/IEC 15417: three bars and three spaces of 11 modules per symbol, and the check symbol of
+the standard. The unit tests read a barcode back from the SVG and check it against the table of the
+standard, so a wrong pattern cannot reach the printer.
+
+The page is an **A4 page** (`@page { size: A4 }`) with a grid of labels on it. The grid is the one of
+the paper of the shop: **fourteen labels by default** (two columns and seven rows, the usual A4 label
+paper), and it goes from one column and one row to three columns and eight rows.
+
+The user picks the product, the variant and, if they want the lot and the expiry date, the batch.
+Then they choose how many labels to print — the page tells them how many sheets that is — and they
+press **Print** (the print window of the system) or **Share** (the PDF is written in the cache and
+sent to another application: mail, cloud, WhatsApp…).
+
+> The QR code of a label carries the key of the variant. A public page of the product does not exist
+> yet: it will come with the phase of the catalogue for the customers.
+
+## The exports for the accountant
+
+The screen `app/exports/index.tsx` writes four reports, each one in two formats:
+
+| Report          | What it holds                                                             |
+| --------------- | ------------------------------------------------------------------------- |
+| Stock valuation | the stock of every variant, with its cost and its total value             |
+| Movements       | every movement of a period: the date, the type, the variant, the quantity |
+| Expiring items  | the batches that have an expiry date, the oldest first                    |
+| Sales summary   | the sales of a period, by day and by variant, with the revenue            |
+
+The file is either a **spreadsheet** (`.xlsx`) or a **PDF**. Both are written from the same report, so
+the numbers are always the same.
+
+- The **PDF** is printed by `expo-print`: the report is an HTML table, and the printer of the device
+  turns it into a page. The header of the table is repeated on every page.
+- The **spreadsheet** is written by the app: an `.xlsx` is a ZIP of XML files, and the app writes both
+  (`features/exports/zip.ts` and `features/exports/xlsx.ts`). The sheet holds a frozen header, bold
+  totals, and the numbers as numbers — not as text — so the accountant can sum them.
+
+**Everything follows the language of the app.** The headers, the kinds of movement and the titles are
+translated; the PDF is written with `dir="rtl"` in Arabic and the numbers are aligned to the end of
+the line; the sheet carries `rightToLeft="1"`, so Excel opens it from right to left.
+
+The movements report shows the **signed effect** of each movement on the stock: a reception is
+positive, a sale is negative, an adjustment is signed as it was recorded. A count is an absolute
+quantity, not a flow: it is shown as it is and it is left out of the total. The days of a period are
+read in UTC, the same timezone the database uses.
+
+### Manual test checklist
+
+| #   | Case                      | What to do                                          | Expected                                                            |
+| --- | ------------------------- | --------------------------------------------------- | ------------------------------------------------------------------- |
+| 1   | The labels of a variant   | pick a product, a variant, 30 labels, "Print"       | the print window opens with the labels on an A4 page                |
+| 2   | The grid                  | 2 columns and 7 rows                                | fourteen labels per sheet, three sheets for thirty labels           |
+| 3   | The grid of another paper | 1 column and 12 rows → then the maximum             | the grid stays between 1 and 3 columns and 1 and 8 rows             |
+| 4   | The label of a batch      | pick a batch                                        | the lot code and the expiry date are printed on the label           |
+| 5   | The QR code               | scan the printed QR with a camera                   | the key of the variant is read                                      |
+| 6   | The barcode               | scan the printed barcode with a scanner             | the key of the variant is read                                      |
+| 7   | A key that is not ASCII   | a variant whose key is in Arabic                    | the barcode carries the batch, the QR carries the key               |
+| 8   | The PDF of the labels     | "Share"                                             | a PDF is sent to another application                                |
+| 9   | The valuation             | "Stock valuation", "Create the file"                | a spreadsheet with the stock, its cost and its total                |
+| 10  | The valuation in Arabic   | switch the language to Arabic, then create it again | the headers are in Arabic and the sheet opens from right to left    |
+| 11  | The movements             | "Movements", a period of one month                  | the lines of the period, the oldest first                           |
+| 12  | A period that is wrong    | a first day after the last day                      | refused: the first day must be before the last day                  |
+| 13  | The expiring items        | "Expiring items"                                    | the batches that expire, the oldest first                           |
+| 14  | The sales                 | "Sales summary", a period of one month              | one line per day and per variant, with the revenue                  |
+| 15  | The PDF of a report       | format "PDF", "Create the file"                     | a PDF with the title, the columns and the totals                    |
+| 16  | The spreadsheet in Excel  | open the `.xlsx` in Excel                           | the header is frozen, the totals are in bold, the cells are numbers |
+
 ## Notes for this phase
 
+- **The barcode is written by the app.** The Code 128 encoder is in the app, with the patterns of the
+  standard: no barcode library ships inside the bundle. The unit tests read a barcode back from the
+  SVG and check it against the table of the standard.
+- **The spreadsheet is written by the app too.** An `.xlsx` is a ZIP of XML files: the app writes the
+  ZIP (stored, not compressed) and the XML. No spreadsheet library ships inside the bundle.
+- **One sheet, one table.** The PDF and the spreadsheet are written from the same report, so they
+  always hold the same numbers in the same order.
+- **The labels are printed, not shown.** The app draws the page and hands it to the printer of the
+  device: there is no picture of a label in the app, the PDF is the preview.
+- **The price keeps its currency.** The currency of the business is a code, and the number of
+  decimals follows it: three for the dinar, two for the euro.
 - **The quantity is never written directly.** Every operation writes one `stock_movement` and the
   trigger of the database updates the batch. The app cannot make the stock negative: the database
   refuses it.
@@ -555,6 +673,10 @@ eas build --profile development --platform android   # or: npx expo run:android
 > **Phase 4 changed `app.json`**: the config plugin of `expo-notifications` was added (the
 > permission of the notifications on Android and the channel of the alerts). The push
 > notifications need a **new development build**: a Metro reload is not enough.
+>
+> **Phase 5 changed `app.json`**: the config plugin of `expo-sharing` was added (the file provider
+> that Android needs to share a file with another application). The printing and the sharing need a
+> **new development build** too.
 
 A language switch reloads the app at runtime: expo-updates on an EAS build, the dev client
 reload in a local development build (expo-updates is disabled there).
@@ -567,12 +689,12 @@ dependency, its license and why we use it is listed in
 `npm run licenses:check:bundle` builds the app bundle and proves that nothing outside the
 allowlist ships to the user.
 
-## Not built yet (Phase 5+)
+## Not built yet (Phase 6+)
 
 The stock locations (the batches exist, but no screen chooses a place yet), the product images
 (only their address is stored for now), the purchase orders, the profit analytics and the
-forecasting, the AI product ideas, the label printing with QR + barcode fallback, the Excel/PDF
-exports for accountants.
+forecasting, the AI product ideas, a public page of the product that the QR code of a label could
+point to, and the PDF invoices.
 
 ## References
 
@@ -581,5 +703,6 @@ Reference only, no code copied:
 - [InvenTree](https://github.com/InvenTree/InvenTree) (MIT) — stock location, batch and stock movement data model
 - [Open Food Facts](https://world.openfoodfacts.org/) (ODbL) — food product lookup API
 - [React Native NFC ReWriter](https://github.com/wiktornowicki/NfcReactNative) (MIT) — NFC read/write patterns
+- ISO/IEC 15417 — the symbol table of the Code 128 barcode (the factual data of the standard)
 
 Check each license before reusing any code from these projects.
