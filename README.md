@@ -23,11 +23,11 @@ next phases.
 | Labels  | QR code (`qrcode`) and Code 128 barcode written by the app              |
 | Files   | `expo-file-system` for the `.xlsx` of the accountant                    |
 | Styling | React Native `StyleSheet` with logical (`start`/`end`) properties       |
-| Tests   | `node:test` (built into Node 22+): parsers, SSRF guard, NFC rules       |
+| Tests   | `node:test` + `tsx` for the TypeScript: parsers, SSRF guard, NFC rules  |
 
 ## Prerequisites
 
-- Node.js 20+ and npm
+- Node.js **20.6** or newer (the unit tests need `node --import`) and npm
 - A physical Android phone (NFC) or iPhone (iOS 13+) for the NFC check
 - Android Studio (Android SDK) and/or Xcode for a **local** development build, **or** an
   [Expo](https://expo.dev) account for EAS cloud builds
@@ -81,20 +81,20 @@ The dev build reads the JS bundle from Metro, so `npm start` must be running whi
 
 ## Scripts
 
-| Script                          | What it does                                                                          |
-| ------------------------------- | ------------------------------------------------------------------------------------- |
-| `npm start`                     | Metro bundler (for a dev build)                                                       |
-| `npm run android`               | Local Android development build                                                       |
-| `npm run ios`                   | Local iOS development build                                                           |
-| `npm run web`                   | Web bundler (NFC check reports no hardware)                                           |
-| `npm run typecheck`             | `tsc --noEmit`                                                                        |
-| `npm run lint`                  | ESLint (Expo config + Prettier)                                                       |
-| `npm test`                      | Unit tests: the Edge Function parsers, the SSRF guard, the NFC rules, the stock rules |
-| `npm run format`                | Prettier write                                                                        |
-| `npm run format:check`          | Prettier check                                                                        |
-| `npm run assets:icons`          | Regenerates the placeholder app icons                                                 |
-| `npm run licenses:check`        | Audits the licenses of the dependency tree                                            |
-| `npm run licenses:check:bundle` | Audits the licenses of what ships in the app bundle                                   |
+| Script                          | What it does                                                                                                   |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `npm start`                     | Metro bundler (for a dev build)                                                                                |
+| `npm run android`               | Local Android development build                                                                                |
+| `npm run ios`                   | Local iOS development build                                                                                    |
+| `npm run web`                   | Web bundler (NFC check reports no hardware)                                                                    |
+| `npm run typecheck`             | `tsc --noEmit`                                                                                                 |
+| `npm run lint`                  | ESLint (Expo config + Prettier)                                                                                |
+| `npm test`                      | Unit tests: the Edge Function parsers, the SSRF guard, the NFC rules, the stock rules, the alerts and the push |
+| `npm run format`                | Prettier write                                                                                                 |
+| `npm run format:check`          | Prettier check                                                                                                 |
+| `npm run assets:icons`          | Regenerates the placeholder app icons                                                                          |
+| `npm run licenses:check`        | Audits the licenses of the dependency tree                                                                     |
+| `npm run licenses:check:bundle` | Audits the licenses of what ships in the app bundle                                                            |
 
 The app icons are generated placeholders (a brand tile with an NFC ring) and are **not committed**:
 `npm install` runs `postinstall` and recreates them, so a fresh clone works out of the box.
@@ -745,6 +745,13 @@ HTML.
 
 The last one is a guard on the **text** of the migrations: the real proof is the pgTAP file, which
 runs on a real database (`supabase test db`).
+
+**241 unit tests** run with `npm test`: the app (`tests/`) and the three Edge Functions
+(`import-domain`, `stock-alerts`, `product-ideas`). The runner is `scripts/run-tests.mjs`: it gives the
+test files to `node --test` **by name**, because the runner of Node 20 does not look for `.ts` files by
+pattern, and `tsx` loads the TypeScript, because Node 20 cannot run a `.ts` file by itself (Node 22 can,
+but only from 22.6 on). The same command runs on Node 20, 22 and 24; `package.json` declares
+`"engines": { "node": ">=20.6.0" }`.
 
 ### What the review found
 

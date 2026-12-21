@@ -168,6 +168,7 @@ npx eas-cli@latest channel:create production
 - [ ] `supabase db push` has been run, and the tables of the new screens exist
 - [ ] the functions are deployed, and their secrets are set
 - [ ] `npm run typecheck`, `npm run lint`, `npm test` and `npm run licenses:check:bundle` are green
+      (Node.js **20.6** or newer: the test runner needs `node --import`)
 - [ ] the manual test checklist of the README is done on a real phone (NFC needs a real phone)
 - [ ] the version of `app.json` is raised if the phase adds a migration
 - [ ] the build is green on both platforms, and the preview build is installed on a real phone
