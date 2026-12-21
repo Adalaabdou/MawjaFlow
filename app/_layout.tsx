@@ -85,6 +85,22 @@ export default function RootLayout() {
             <Stack.Screen name="stock/thresholds" options={{ title: t('thresholds.title') }} />
             <Stack.Screen name="labels/index" options={{ title: t('labels.title') }} />
             <Stack.Screen name="exports/index" options={{ title: t('exports.title') }} />
+            <Stack.Screen name="analytics/index" options={{ title: t('analytics.title') }} />
+            <Stack.Screen name="analytics/margin" options={{ title: t('analytics.margin') }} />
+            <Stack.Screen
+              name="analytics/best-sellers"
+              options={{ title: t('analytics.bestSellers') }}
+            />
+            <Stack.Screen
+              name="analytics/dead-stock"
+              options={{ title: t('analytics.deadStock') }}
+            />
+            <Stack.Screen
+              name="analytics/seasonality"
+              options={{ title: t('analytics.seasonality') }}
+            />
+            <Stack.Screen name="analytics/forecast" options={{ title: t('analytics.forecast') }} />
+            <Stack.Screen name="ideas/index" options={{ title: t('ideas.title') }} />
           </Stack>
         </ThemeProvider>
       </BusinessProvider>
