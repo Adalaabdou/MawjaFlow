@@ -14,7 +14,9 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "assets:icons": "node scripts/generate-icons.mjs",
-    "postinstall": "node scripts/generate-icons.mjs"
+    "postinstall": "node scripts/generate-icons.mjs",
+    "licenses:check": "node scripts/check-licenses.mjs",
+    "licenses:check:bundle": "expo export:embed --platform android --entry-file node_modules/expo-router/entry.js --bundle-output .license-check/dev.bundle --dev true --minify false --assets-dest .license-check/assets && node scripts/check-licenses.mjs --bundle .license-check/dev.bundle"
   },
   "dependencies": {
     "@expo/log-box": "~58.0.16",

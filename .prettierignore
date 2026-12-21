@@ -7,3 +7,4 @@ ios
 package-lock.json
 expo-env.d.ts
 assets
+.license-check

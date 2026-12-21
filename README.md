@@ -72,17 +72,19 @@ The dev build reads the JS bundle from Metro, so `npm start` must be running whi
 
 ## Scripts
 
-| Script                 | What it does                                |
-| ---------------------- | ------------------------------------------- |
-| `npm start`            | Metro bundler (for a dev build)             |
-| `npm run android`      | Local Android development build             |
-| `npm run ios`          | Local iOS development build                 |
-| `npm run web`          | Web bundler (NFC check reports no hardware) |
-| `npm run typecheck`    | `tsc --noEmit`                              |
-| `npm run lint`         | ESLint (Expo config + Prettier)             |
-| `npm run format`       | Prettier write                              |
-| `npm run format:check` | Prettier check                              |
-| `npm run assets:icons` | Regenerates the placeholder app icons       |
+| Script                          | What it does                                        |
+| ------------------------------- | --------------------------------------------------- |
+| `npm start`                     | Metro bundler (for a dev build)                     |
+| `npm run android`               | Local Android development build                     |
+| `npm run ios`                   | Local iOS development build                         |
+| `npm run web`                   | Web bundler (NFC check reports no hardware)         |
+| `npm run typecheck`             | `tsc --noEmit`                                      |
+| `npm run lint`                  | ESLint (Expo config + Prettier)                     |
+| `npm run format`                | Prettier write                                      |
+| `npm run format:check`          | Prettier check                                      |
+| `npm run assets:icons`          | Regenerates the placeholder app icons               |
+| `npm run licenses:check`        | Audits the licenses of the dependency tree          |
+| `npm run licenses:check:bundle` | Audits the licenses of what ships in the app bundle |
 
 The app icons are generated placeholders (a brand tile with an NFC ring) and are **not committed**:
 `npm install` runs `postinstall` and recreates them, so a fresh clone works out of the box.
@@ -127,6 +129,14 @@ assets/images/           app icons (generated placeholders, not committed)
   only applies after a reload.
 - **Supabase.** The client is created lazily so a missing `.env` shows a setup hint on the home
   screen instead of crashing at startup.
+
+## Licenses
+
+Only permissive licenses are allowed in the dependency tree (MIT, Apache-2.0, BSD, ISC). Every
+dependency, its license and why we use it is listed in
+[THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md), which is updated at the end of each phase.
+`npm run licenses:check:bundle` builds the app bundle and proves that nothing outside the
+allowlist ships to the user.
 
 ## Not built yet (Phase 1+)
 
