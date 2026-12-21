@@ -6,6 +6,17 @@ module.exports = [
   ...expoConfig,
   prettierConfig,
   {
+    // Node scripts (icon generation) run outside React Native.
+    files: ['scripts/**'],
+    languageOptions: {
+      globals: {
+        Buffer: 'readonly',
+        console: 'readonly',
+        process: 'readonly',
+      },
+    },
+  },
+  {
     ignores: [
       'node_modules/**',
       '.expo/**',

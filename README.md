@@ -82,7 +82,7 @@ The dev build reads the JS bundle from Metro, so `npm start` must be running whi
 | `npm run lint`         | ESLint (Expo config + Prettier)             |
 | `npm run format`       | Prettier write                              |
 | `npm run format:check` | Prettier check                              |
-| `npm run assets:icons` | Regenerates the placeholder app icons      |
+| `npm run assets:icons` | Regenerates the placeholder app icons       |
 
 The app icons are generated placeholders (a brand tile with an NFC ring) and are **not committed**:
 `npm install` runs `postinstall` and recreates them, so a fresh clone works out of the box.
